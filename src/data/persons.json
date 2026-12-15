@@ -237,7 +237,7 @@
     "birth": 1994,
     "death": null,
     "gen": 3,
-    "role": "김덕중 전 교육부총리 손자 / 김우중 조카손자 (정진희 남편)",
+    "role": "김덕중 전 교육부 장관 손자, 김우중 조카손자",
     "company": "-",
     "active": true
   },
@@ -303,7 +303,7 @@
     "birth": 1953,
     "death": null,
     "gen": 2,
-    "role": "정순영 성우그룹 창업주 장녀 (노경수 부인)",
+    "role": "정세영 현대산업개발 명예회장의 딸 (노경수 배우자)",
     "company": "-",
     "active": true
   },
@@ -343,11 +343,11 @@
   {
     "id": "P_KIM_YOUNG_SHIK",
     "name": "김영식",
-    "family_id": "FAM_DONGA_ILBO",
+    "family_id": "FAM_KIM_TAE_DONG",
     "birth": 1952,
     "death": null,
     "gen": 3,
-    "role": "구본무 회장 부인 (김태동 전 장관 장녀, 동아일보가)",
+    "role": "김태동 전 장관의 딸 (구본무 배우자)",
     "company": "-",
     "active": true
   },
@@ -474,7 +474,7 @@
   },
   {
     "id": "P_KOO_YEON_SEUNG",
-    "name": "구연승",
+    "name": "구윤희",
     "family_id": "FAM_LS",
     "birth": 1982,
     "death": null,
@@ -545,7 +545,7 @@
     "birth": 1971,
     "death": null,
     "gen": 4,
-    "role": "허남각 회장 장녀 (정대호 삼표 손자 부인)",
+    "role": "허남각 회장의 딸 (정대호 배우자)",
     "company": "-",
     "active": true
   },
@@ -677,7 +677,7 @@
     "birth": 1950,
     "death": null,
     "gen": 2,
-    "role": "전 GS리테일 부회장 (허만정 8남, 태광 이식형 남편)",
+    "role": "전 GS리테일 부회장 (허만정 8남, 태광 이경훈 남편)",
     "company": "GS리테일",
     "active": true
   },
@@ -696,10 +696,10 @@
     "id": "P_CHOI_JI_WON_SK",
     "name": "최지원",
     "family_id": "FAM_SK",
-    "birth": 1957,
+    "birth": null,
     "death": null,
     "gen": 2,
-    "role": "최종건 4녀 (이후락 5남 이동욱 부인)",
+    "role": "최종건 딸",
     "company": "-",
     "active": true
   },
@@ -839,10 +839,10 @@
     "id": "P_LEE_DONG_WOOK",
     "name": "이동욱",
     "family_id": "FAM_LEE_HU_RAK",
-    "birth": 1955,
+    "birth": null,
     "death": null,
     "gen": 2,
-    "role": "이후락 5남 (최지원 남편)",
+    "role": "이후락 아들, 최예정 배우자",
     "company": "-",
     "active": true
   },
@@ -1249,8 +1249,8 @@
     "birth": 1968,
     "death": null,
     "gen": 2,
-    "role": "아시아나CC 대표 (김우중 차남, 박은형 남편)",
-    "company": "아시아나CC",
+    "role": "김우중 차남 (박은형 배우자)",
+    "company": "",
     "active": true
   },
   {
@@ -1342,24 +1342,13 @@
     "active": true
   },
   {
-    "id": "P_LEE_HYE_WON_DS",
-    "name": "이혜원",
-    "family_id": "FAM_SONG_INSANG",
-    "birth": 1968,
-    "death": null,
-    "gen": 3,
-    "role": "박지원 회장 부인 (이봉서 상공장관 딸, 송인상 외손녀)",
-    "company": "-",
-    "active": true
-  },
-  {
     "id": "P_PARK_SANG_MIN",
     "name": "박상민",
     "family_id": "FAM_DOOSAN",
-    "birth": 1984,
+    "birth": null,
     "death": null,
-    "gen": 4,
-    "role": "박지원 회장 장녀 (구동휘 부인)",
+    "gen": 5,
+    "role": "박정원 회장의 딸 (구동휘 배우자)",
     "company": "-",
     "active": true
   },
@@ -1414,7 +1403,7 @@
     "birth": 1977,
     "death": null,
     "gen": 3,
-    "role": "삼표 부회장 (정도원 장남, 구연승 남편)",
+    "role": "정도원 장남, 구윤희 배우자",
     "company": "삼표",
     "active": true
   },
@@ -1432,7 +1421,7 @@
   {
     "id": "P_PARK_SUNG_BIN",
     "name": "박성빈",
-    "family_id": "FAM_POONGSAN",
+    "family_id": "FAM_PARK_TAE_JOON",
     "birth": 1966,
     "death": null,
     "gen": 2,
@@ -1447,7 +1436,7 @@
     "birth": 1968,
     "death": null,
     "gen": 3,
-    "role": "큐리어스마인드 대표 (정인욱 손자, 허정윤 남편)",
+    "role": "정문원의 아들, 정인욱의 손자 (허정윤 배우자)",
     "company": "-",
     "active": true
   },
@@ -1464,12 +1453,12 @@
   },
   {
     "id": "P_LEE_SIK_HYUNG",
-    "name": "이식형",
+    "name": "이경훈",
     "family_id": "FAM_TAEKWANG",
-    "birth": 1949,
+    "birth": null,
     "death": null,
     "gen": 2,
-    "role": "이임용 장녀 (허승조 부인)",
+    "role": "이임용의 딸 (허승조 배우자)",
     "company": "-",
     "active": true
   },
@@ -2030,7 +2019,7 @@
     "birth": 1980,
     "death": null,
     "gen": 2,
-    "role": "차병원 부회장 (차광렬 장남, 구조앤 남편)",
+    "role": "차광렬의 아들 (구조앤 배우자)",
     "company": "차병원",
     "active": true
   },
@@ -2317,30 +2306,13 @@
     "generation": 3,
     "birth_year": 1970,
     "death_year": null,
-    "main_title": "현대비앤지스틸 사장 (정몽우 차남)",
+    "main_title": "현대비앤지스틸 사장",
     "company": "현대비앤지스틸",
-    "bio": "정주영 현대 창업주의 4남 정몽우 전 현대알루미늄 회장의 장남/차남 일가로 인촌 김성수 손녀 김선희와 혼인.",
+    "bio": "정몽우의 아들 정일선과 구자엽의 딸 구은희의 혼인.",
     "is_founder": false,
-    "role": "사장",
+    "role": "정몽우의 아들 (구은희 배우자)",
     "gen": 3,
     "birth": 1970,
-    "death": null,
-    "active": true
-  },
-  {
-    "id": "P_KIM_SUN_HEE_DONGA",
-    "name": "김선희",
-    "family_id": "FAM_DONGA_ILBO",
-    "generation": 3,
-    "birth_year": 1974,
-    "death_year": null,
-    "main_title": "인촌 김성수 손녀 (김상겸 고려대 명예교수 딸)",
-    "company": "동아일보가",
-    "bio": "인촌 김성수의 막내아들 김상겸 교수의 딸로 정일선 현대비앤지스틸 사장의 부인.",
-    "is_founder": false,
-    "role": "일가",
-    "gen": 3,
-    "birth": 1974,
     "death": null,
     "active": true
   },
@@ -2721,15 +2693,15 @@
   {
     "id": "P_FAM_HYUNDAI_35098",
     "name": "구은희",
-    "family_id": "FAM_HYUNDAI",
+    "family_id": "FAM_LS",
     "generation": 4,
     "birth_year": null,
     "death_year": null,
-    "main_title": "구 은희 (1976 ~ )",
-    "company": "은희 (1976 ~ )",
-    "bio": "FAM_HYUNDAI 직계/배우자 계통 인물 (). 은희 (1976 ~ )",
+    "main_title": "구자엽의 딸",
+    "company": "",
+    "bio": "정몽우의 아들 정일선과 구자엽의 딸 구은희의 혼인.",
     "is_founder": false,
-    "role": "가문 일가",
+    "role": "구자엽의 딸 (정일선 배우자)",
     "gen": 4,
     "birth": 1976,
     "death": null,
@@ -6184,23 +6156,6 @@
     "gen": 4,
     "birth": 1924,
     "death": 2015,
-    "active": true
-  },
-  {
-    "id": "P_FAM_KOLON_6255",
-    "name": "신원미상일본인",
-    "family_id": "FAM_KOLON",
-    "generation": 4,
-    "birth_year": null,
-    "death_year": null,
-    "main_title": "가문 일가",
-    "company": "원미상 일본인",
-    "bio": "FAM_KOLON 직계/배우자 계통 인물 (). 원미상 일본인",
-    "is_founder": false,
-    "role": "가문 일가",
-    "gen": 4,
-    "birth": null,
-    "death": null,
     "active": true
   },
   {
@@ -11946,19 +11901,6 @@
     "main_title": "배우자 · 1남 조병인 (1945 ~ 2022)"
   },
   {
-    "id": "PER_FAM_DL_892",
-    "name": "송승희1녀조병선",
-    "family_id": "FAM_DL",
-    "birth": 1949,
-    "death": 2023,
-    "gen": 3,
-    "role": "배우자",
-    "company": "",
-    "active": false,
-    "is_founder": false,
-    "main_title": "배우자"
-  },
-  {
     "id": "PER_FAM_DL_894",
     "name": "신우갑",
     "family_id": "FAM_DL",
@@ -13246,19 +13188,6 @@
     "main_title": "배우자"
   },
   {
-    "id": "PER_FAM_GS_1017",
-    "name": "2녀",
-    "family_id": "FAM_GS",
-    "birth": 1950,
-    "death": null,
-    "gen": 6,
-    "role": "1남 (6세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "1남"
-  },
-  {
     "id": "PER_FAM_GS_1018",
     "name": "허정수",
     "family_id": "FAM_GS",
@@ -13374,19 +13303,6 @@
     "active": true,
     "is_founder": false,
     "main_title": "GS칼텍스 상무"
-  },
-  {
-    "id": "PER_FAM_GS_1029",
-    "name": "1녀",
-    "family_id": "FAM_GS",
-    "birth": 2016,
-    "death": null,
-    "gen": 6,
-    "role": "1남 (6세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "1남"
   },
   {
     "id": "PER_FAM_GS_1030",
@@ -13870,19 +13786,6 @@
     "main_title": "1녀"
   },
   {
-    "id": "PER_FAM_GS_1070",
-    "name": "박세철1남",
-    "family_id": "FAM_GS",
-    "birth": 1976,
-    "death": null,
-    "gen": 4,
-    "role": "배우자 (박병윤2남 박병우)",
-    "company": "박병윤2남 박병우",
-    "active": true,
-    "is_founder": false,
-    "main_title": "배우자 · 박병윤2남 박병우"
-  },
-  {
     "id": "PER_FAM_GS_1071",
     "name": "허준수",
     "family_id": "FAM_GS",
@@ -13894,19 +13797,6 @@
     "active": true,
     "is_founder": false,
     "main_title": "1남"
-  },
-  {
-    "id": "PER_FAM_GS_1072",
-    "name": "박태윤1녀허지유",
-    "family_id": "FAM_GS",
-    "birth": 2011,
-    "death": null,
-    "gen": 4,
-    "role": "배우자 (1남 허민홍 (2019 ~ ))",
-    "company": "1남 허민홍 (2019 ~ )",
-    "active": true,
-    "is_founder": false,
-    "main_title": "배우자 · 1남 허민홍 (2019 ~ )"
   },
   {
     "id": "PER_FAM_GS_1073",
@@ -14026,19 +13916,6 @@
     "main_title": "1남"
   },
   {
-    "id": "PER_FAM_LG_1091",
-    "name": "1녀",
-    "family_id": "FAM_LG",
-    "birth": 1950,
-    "death": null,
-    "gen": 7,
-    "role": "1남 (7세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "1남"
-  },
-  {
     "id": "PER_FAM_LG_1092",
     "name": "구연경",
     "family_id": "FAM_LG",
@@ -14050,19 +13927,6 @@
     "active": true,
     "is_founder": false,
     "main_title": "LG복지재단 대표이사"
-  },
-  {
-    "id": "PER_FAM_LG_1094",
-    "name": "2녀",
-    "family_id": "FAM_LG",
-    "birth": 1950,
-    "death": null,
-    "gen": 7,
-    "role": "1남 (7세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "1남"
   },
   {
     "id": "PER_FAM_LG_1095",
@@ -17731,19 +17595,6 @@
     "main_title": "배우자 · #"
   },
   {
-    "id": "PER_FAM_OCI_1404",
-    "name": "3녀",
-    "family_id": "FAM_OCI",
-    "birth": 1950,
-    "death": null,
-    "gen": 5,
-    "role": "1남 (5세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "1남"
-  },
-  {
     "id": "PER_FAM_OCI_1405",
     "name": "이우정",
     "family_id": "FAM_OCI",
@@ -18426,7 +18277,7 @@
     "birth": 1962,
     "death": null,
     "gen": 4,
-    "role": "4녀 (4세대)",
+    "role": "최종건 막내딸, 이동욱 배우자",
     "company": "",
     "active": true,
     "is_founder": false,
@@ -29262,19 +29113,6 @@
     "main_title": "서한ENP 사장1남 김민성 (2006 ~ )2남 김민재 (2009 ~ )1녀 김진아 (2011 ~ )"
   },
   {
-    "id": "PER_FAM_HYUNDAI_2448",
-    "name": "김지연1녀",
-    "family_id": "FAM_HYUNDAI",
-    "birth": 1950,
-    "death": null,
-    "gen": 4,
-    "role": "김민주2녀 김민지",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "김민주2녀 김민지"
-  },
-  {
     "id": "PER_FAM_HYUNDAI_2449",
     "name": "김근수",
     "family_id": "FAM_HYUNDAI",
@@ -30326,19 +30164,6 @@
     "active": true,
     "is_founder": false,
     "main_title": "DSDL 대표이사 사장"
-  },
-  {
-    "id": "PER_FAM_HYOSUNG_2552",
-    "name": "1녀",
-    "family_id": "FAM_HYOSUNG",
-    "birth": 1950,
-    "death": null,
-    "gen": 5,
-    "role": "2남 (5세대)",
-    "company": "",
-    "active": true,
-    "is_founder": false,
-    "main_title": "2남"
   },
   {
     "id": "PER_FAM_HYOSUNG_2553",

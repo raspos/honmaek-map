@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Family, CorporateGroup, Relation, Person, Source } from "../types";
 import { Scale, HeartHandshake, GitFork, ArrowRight, ShieldCheck } from "lucide-react";
-import shortestPathsData from "../data/shortest_paths.json";
+import { buildFamilyGraph, shortestPath } from "../graphAnalysis";
 
 interface CorporateHiddenLinksProps {
   corporateGroups: CorporateGroup[];
@@ -45,10 +45,10 @@ export const CorporateHiddenLinks: React.FC<CorporateHiddenLinksProps> = ({
   );
 
   // 3. Shortest Path (Indirect Marriage Hubs)
-  const shortestPaths: Record<string, Record<string, { steps: number; path_nodes: string[] }>> = shortestPathsData as any;
-  const pathInfo = (fam1 && fam2 && fam1.id !== fam2.id)
-    ? shortestPaths[fam1.id]?.[fam2.id]
+  const path = fam1 && fam2 && !sameFamily
+    ? shortestPath(buildFamilyGraph(families, relations, "all", false), fam1.id, fam2.id)
     : null;
+  const pathInfo = path && { steps: path.length - 1, path_nodes: path };
 
   return (
     <div className="bg-white rounded-xl shadow border border-slate-200 p-6 space-y-6">

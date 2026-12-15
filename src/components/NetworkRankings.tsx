@@ -1,158 +1,125 @@
-import React, { useState } from "react";
-import { KPIsAndMetrics, Family } from "../types";
-import { BarChart3, HelpCircle, AlertCircle, Award } from "lucide-react";
+import { currentPage, savePage } from "../navigation";
+import { useMemo, useState } from "react";
+import { type FamilyGraph, centrality } from "../graphAnalysis";
 
 interface NetworkRankingsProps {
-  kpis: KPIsAndMetrics;
-  families: Family[];
+  graph: FamilyGraph;
+  scopeText: string;
 }
 
-export const NetworkRankings: React.FC<NetworkRankingsProps> = ({ kpis, families }) => {
-  const [metricType, setMetricType] = useState<"degree" | "betweenness" | "closeness">("betweenness");
+const metrics = [
+  {
+    id: "betweenness",
+    title: "매개 중심성",
+    description: "다른 두 가문을 잇는 최단경로가 이 가문을 얼마나 자주 거치는지 봅니다. 경로가 여러 개면 해당 경로의 비율을 구하고, 이를 자신을 제외한 모든 가문 쌍에 대해 평균냅니다. 연결되지 않은 쌍은 0으로 셉니다.",
+  },
+  {
+    id: "degree",
+    title: "연결 중심성",
+    description: "직접 이어진 가문 수를 자신을 제외한 전체 가문 수로 나눕니다.",
+  },
+  {
+    id: "closeness",
+    title: "근접 중심성",
+    description: "도달할 수 있는 다른 가문까지 평균 몇 단계가 필요한지 구합니다. 그 역수에 다른 가문 중 도달 가능한 가문의 비율을 곱합니다. 고립된 가문은 0점입니다.",
+  },
+] as const;
 
-  const rankingList =
-    metricType === "degree"
-      ? kpis.centrality_rankings.by_degree
-      : metricType === "betweenness"
-      ? kpis.centrality_rankings.by_betweenness
-      : kpis.centrality_rankings.by_closeness;
-
-  const maxScore = rankingList.length > 0 ? rankingList[0].score || 1 : 1;
+export function NetworkRankings({ graph, scopeText }: NetworkRankingsProps) {
+  const [metric, setMetric] = useState<typeof metrics[number]["id"]>(() => metrics.find(m => m.id === currentPage().searchParams.get("metric"))?.id ?? "betweenness");
+  const [expanded, setExpanded] = useState(false);
+  const scores = useMemo(() => centrality(graph), [graph]);
+  const degrees = [...graph.values()].map(node => node.neighbors.size);
+  const connected = degrees.filter(count => count > 0).length;
+  const pairs = degrees.reduce((sum, count) => sum + count, 0) / 2;
+  const ranked = scores
+    .map(item => ({ family: item.family, score: Number(item[metric].toFixed(4)) }))
+    .sort((a, b) => b.score - a.score || a.family.name.localeCompare(b.family.name, "ko"));
+  const maxScore = ranked[0]?.score ?? 0;
+  const visible = expanded ? ranked : ranked.slice(0, 10);
 
   return (
-    <div className="bg-white rounded-xl shadow border border-slate-200 p-6 space-y-6">
-      {/* Title */}
-      <div>
-        <span className="text-xs font-bold text-sky-600 uppercase tracking-wider bg-sky-50 px-2 py-0.5 rounded">
-          핵심 기능: 혼맥 네트워크 그래프 이론 분석 (Python NetworkX)
-        </span>
-        <h2 className="text-xl font-black text-slate-900 mt-1">
-          네트워크 중심성 랭킹 및 허브(Hub) 가문 분석
-        </h2>
-        <p className="text-xs text-slate-600 mt-1">
-          전체 혼맥 연결망에서 각 가문이 차지하는 구조적 위치와 중개 역할을 그래프 이론 알고리즘(NetworkX)으로 정량 계산했습니다.
-        </p>
-      </div>
-
-      {/* Metric Selector Buttons */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => setMetricType("betweenness")}
-          className={`px-4 py-2 text-xs font-bold rounded-lg border transition ${
-            metricType === "betweenness"
-              ? "bg-sky-600 text-white border-sky-600 shadow"
-              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-          }`}
-        >
-          매개 중심성 (Betweenness Centrality)
-        </button>
-        <button
-          onClick={() => setMetricType("degree")}
-          className={`px-4 py-2 text-xs font-bold rounded-lg border transition ${
-            metricType === "degree"
-              ? "bg-sky-600 text-white border-sky-600 shadow"
-              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-          }`}
-        >
-          연결 중심성 (Degree Centrality)
-        </button>
-        <button
-          onClick={() => setMetricType("closeness")}
-          className={`px-4 py-2 text-xs font-bold rounded-lg border transition ${
-            metricType === "closeness"
-              ? "bg-sky-600 text-white border-sky-600 shadow"
-              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-          }`}
-        >
-          근접 중심성 (Closeness Centrality)
-        </button>
-      </div>
-
-      {/* Metric Explanation Banner */}
-      <div className="bg-sky-50/70 p-4 rounded-xl border border-sky-200 text-xs text-sky-950 flex items-start gap-2.5">
-        <HelpCircle className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
-        <div className="leading-relaxed">
-          {metricType === "betweenness" && (
-            <>
-              <strong>매개 중심성(Betweenness):</strong> 서로 다른 가문들 간의 최단 연결 경로 상에 해당 가문이 얼마나
-              자주 징검다리(허브)로 위치하는가를 측정합니다. 점수가 높을수록 재계 혼맥 네트워크의 핵심 가교 역할을 의미합니다.
-            </>
-          )}
-          {metricType === "degree" && (
-            <>
-              <strong>연결 정도 중심성(Degree):</strong> 해당 가문이 타 재벌 가문과 맺은 직접 혼맥 연결선의 총 개수를
-              측정합니다. 직접적으로 통혼한 가문의 수가 많을수록 상위에 랭크됩니다.
-            </>
-          )}
-          {metricType === "closeness" && (
-            <>
-              <strong>근접 중심성(Closeness):</strong> 네트워크 내 다른 모든 가문에 도달하기 위한 평균 최단 경로 길이의
-              역수를 측정합니다. 다른 모든 가문과 평균적으로 가장 적은 단계를 거쳐 닿을 수 있는 가문입니다.
-            </>
-          )}
+    <section className="min-w-0 px-4 py-5 sm:px-6 sm:py-6" aria-label="가문별 중심성 순위">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-bold tracking-tight">가문별 중심성 순위</h3>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#60657a]">{scopeText}</p>
         </div>
-      </div>
-
-      {/* Ranking Bar Chart List */}
-      <div className="space-y-3">
-        {rankingList.map((item, index) => {
-          const fam = families.find((f) => f.id === item.family_id);
-          const percent = maxScore > 0 ? (item.score / maxScore) * 100 : 0;
-
-          return (
-            <div
-              key={item.family_id}
-              className="p-3.5 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition space-y-2"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
-                      index === 0
-                        ? "bg-amber-400 text-slate-950"
-                        : index === 1
-                        ? "bg-slate-300 text-slate-800"
-                        : index === 2
-                        ? "bg-amber-700 text-white"
-                        : "bg-slate-200 text-slate-600"
-                    }`}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="text-xs font-bold text-slate-900">{item.name}</span>
-                  <span className="text-[11px] text-slate-500">창업주: {fam?.founder}</span>
-                </div>
-                <div className="text-xs font-black text-sky-700">
-                  점수: {item.score}
-                </div>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-sky-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.max(4, percent)}%` }}
-                />
-              </div>
-
-              <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                <span>관련 기업집단: {fam?.related_groups.join(", ") || "-"}</span>
-                <span className="text-[10px] font-semibold text-emerald-600">검증 완료</span>
-              </div>
+        <dl aria-live="polite" className="grid w-full grid-cols-3 divide-x divide-[#e3e6ef] text-center sm:w-auto">
+          {[
+            ["전체 가문", graph.size],
+            ["연결된 가문", connected],
+            ["연결된 쌍", pairs],
+          ].map(([name, count]) => (
+            <div key={name} className="px-1.5 sm:px-5">
+              <dt className="text-[13px] text-[#60657a]">{name}</dt>
+              <dd className="text-xl font-bold tabular-nums">{count}</dd>
             </div>
-          );
-        })}
+          ))}
+        </dl>
       </div>
 
-      {/* Analytical Caution Note */}
-      <div className="p-3.5 bg-slate-100 rounded-lg text-slate-600 text-xs flex items-start gap-2">
-        <AlertCircle className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-        <p className="leading-relaxed text-[11px]">
-          <strong>지표 해석 시 유의사항:</strong> 중심성 점수는 수학적 그래프의 구조적 속성을 나타낼 뿐이며, 가문이나 특정
-          기업의 실질적인 권력, 지배력, 또는 사회적 영향력 크기를 의미하는 것이 아닙니다. 또한 데이터 수집 및 공시 검증 범위에
-          따라 지표가 달라질 수 있습니다.
-        </p>
+      <div role="group" aria-label="중심성 지표" className="mt-4 grid grid-cols-3 border-b border-[#e3e6ef] sm:flex sm:gap-6">
+        {metrics.map(item => (
+          <button key={item.id} onClick={() => {
+            setMetric(item.id);
+            const url = currentPage();
+            url.searchParams.set("metric", item.id);
+            savePage(url);
+          }} aria-pressed={metric === item.id}
+            className="min-h-11 border-b-2 border-transparent text-[13px] font-semibold text-[#555a70] hover:text-[#5947db] aria-pressed:border-[#5947db] aria-pressed:text-[#5947db] sm:text-sm">
+            {item.title}
+          </button>
+        ))}
       </div>
-    </div>
+      <p className="mt-3 text-[13px] leading-relaxed text-[#555a70] sm:text-sm" aria-live="polite">
+        {metrics.find(item => item.id === metric)!.description}
+      </p>
+
+      {maxScore === 0 ? (
+        <p role="status" className="my-5 rounded-xl bg-[#f6f7fb] p-4 text-sm">선택한 범위에서 모든 가문의 점수가 0입니다.</p>
+      ) : (
+        <>
+          <div aria-hidden="true" className="mt-5 flex gap-2 border-b border-[#e3e6ef] pb-2 text-[13px] text-[#60657a] sm:gap-4">
+            <span className="w-9">순위</span>
+            <span className="flex-1">가문</span>
+            <span>점수</span>
+          </div>
+          <ol id="centrality-list" className="divide-y divide-[#e3e6ef]" aria-label={metrics.find(item => item.id === metric)!.title}>
+            {visible.map(({ family, score }) => {
+              const rank = ranked.findIndex(item => item.score === score) + 1;
+              return (
+                <li key={family.id} className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 py-3 text-sm sm:gap-x-4 lg:grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)_4.5rem]">
+                  <span className={`tabular-nums font-semibold ${rank === 1 ? "text-[#5947db]" : "text-[#60657a]"}`}>{rank}위</span>
+                  <strong className="font-semibold">{family.name}</strong>
+                  <div className="col-span-2 col-start-2 row-start-2 h-1.5 overflow-hidden rounded-full bg-[#f0f1f6] lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:h-2" aria-hidden="true">
+                    <div className="h-full rounded-full bg-[#5947db]" style={{ width: `${score / maxScore * 100}%` }} />
+                  </div>
+                  <strong className="col-start-3 row-start-1 text-right font-semibold tabular-nums lg:col-start-4">{score.toFixed(4)}</strong>
+                  <p className="col-span-2 col-start-2 text-[13px] leading-relaxed text-[#60657a] lg:col-span-3">
+                    직접 연결 {graph.get(family.id)!.neighbors.size}개 가문
+                    {family.related_groups.length > 0 && ` · ${family.related_groups.join(", ")}`}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+          {ranked.length > 10 && (
+            <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="centrality-list"
+              className="mt-2 min-h-11 w-full rounded-xl border border-[#e3e6ef] text-sm font-semibold text-[#5947db] hover:bg-[#f6f7fb]">
+              {expanded ? "상위 10개만 보기" : `전체 ${ranked.length}개 가문 보기`}
+            </button>
+          )}
+        </>
+      )}
+
+      <div className="mt-5 space-y-1 text-[13px] leading-relaxed text-[#60657a]">
+        <p>
+          같은 두 가문 사이의 관계는 여러 건이어도 한 쌍으로 셉니다. 고립된 {graph.size - connected}개 가문도 계산에 포함합니다.
+          소수점 넷째 자리까지 점수가 같으면 공동 순위입니다.
+        </p>
+        <p>수록된 관계의 범위에 따라 순위가 달라집니다. 이 점수만으로 기업의 지배력이나 사회적 영향력을 판단할 수 없습니다.</p>
+      </div>
+    </section>
   );
-};
+}

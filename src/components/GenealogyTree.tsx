@@ -1,20 +1,16 @@
 import React, { useState, useMemo } from "react";
-import { Family, Person, Relation, CorporateGroup, Source } from "../types";
+import type { Family, Person, Relation, CorporateGroup, Source } from "../types";
+import { isPastMarriage, matchesMarriage } from "../relations";
+import { RelationSources, SourceList } from "./RelationSources";
 import {
   Users,
   HeartHandshake,
   GitBranch,
-  ExternalLink,
   Search,
-  ListTree,
   LayoutGrid,
-  Crown,
-  Sparkles,
+  ArrowRight,
   ChevronRight,
   ChevronDown,
-  ShieldCheck,
-  Building2,
-  UserCheck,
 } from "lucide-react";
 import structuredData from "../data/structured_genealogies.json";
 
@@ -33,10 +29,28 @@ interface TreeNode {
   }[];
   interMarriage?: {
     partnerName: string;
-    partnerFamily: string;
-    desc: string;
   };
+  match?: boolean;
+  marriage?: Relation;
   children?: TreeNode[];
+}
+
+// The editorial tree and the person index have different coverage. Keep
+// ancestors of matches so a tree search never changes a person's parent.
+function prepareTree(node: TreeNode, query: string, records: Map<string, Relation>): TreeNode | undefined {
+  const children = node.children?.flatMap(child => {
+    const branch = prepareTree(child, query, records);
+    return branch ? [branch] : [];
+  });
+  const marriage = node.interMarriage
+    ? records.get(`${node.name}|${node.interMarriage.partnerName}`)
+    : undefined;
+  const match = Boolean(query) && [
+    node.name, node.role, node.company, marriage?.label,
+    ...(node.spouses?.map(person => person.name) ?? []),
+  ].some(value => value?.toLowerCase().includes(query));
+  if (query && !match && !children?.length) return;
+  return { ...node, match, children, marriage };
 }
 
 interface GenealogyTreeProps {
@@ -46,177 +60,69 @@ interface GenealogyTreeProps {
   relations: Relation[];
   sources: Source[];
   selectedFamilyId: string;
+  selectedPersonId?: string;
   onSelectFamily: (id: string) => void;
 }
 
-// Visual Interactive Tree Node Component
+function showRecord(id: string) {
+  const record = document.getElementById(id);
+  record?.focus({ preventScroll: true });
+  record?.scrollIntoView({ block: "start" });
+}
+
 const VisualTreeNodeComponent: React.FC<{
   node: TreeNode;
-  searchQuery: string;
   depth?: number;
-}> = ({ node, searchQuery, depth = 0 }) => {
+}> = ({ node, depth = 0 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
 
   const hasChildren = node.children && node.children.length > 0;
-  const isMatch =
-    searchQuery.trim().length > 0 &&
-    (node.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      node.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (node.company && node.company.toLowerCase().includes(searchQuery.toLowerCase())));
 
   return (
-    <div className="relative pl-6 my-2">
-      {/* Vertical Branch Guide Line */}
-      {depth > 0 && (
-        <div className="absolute left-1 top-0 bottom-0 w-0.5 bg-slate-200" />
-      )}
-      {/* Horizontal connector */}
-      {depth > 0 && (
-        <div className="absolute left-1 top-6 w-4 h-0.5 bg-slate-300" />
-      )}
-
-      {/* Person Node Card */}
-      <div
-        className={`inline-block min-w-[280px] max-w-[420px] p-3.5 rounded-xl border transition-all shadow-sm ${
-          isMatch
-            ? "bg-amber-50 border-amber-500 ring-2 ring-amber-400 shadow-md"
-            : node.generation === 1
-            ? "bg-slate-900 text-white border-slate-800"
-            : node.generation === 2
-            ? "bg-white border-slate-300 hover:border-slate-400"
-            : "bg-slate-50/90 border-slate-200 hover:border-slate-300"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {node.orderLabel && (
-              <span
-                className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
-                  node.generation === 1
-                    ? "bg-amber-400 text-slate-950"
-                    : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {node.orderLabel}
-              </span>
-            )}
-            <span
-              className={`text-sm font-black tracking-tight ${
-                node.generation === 1 ? "text-white" : "text-slate-900"
-              }`}
-            >
-              {node.name}
-            </span>
-            {node.generation === 1 && (
-              <Crown className="w-3.5 h-3.5 text-amber-400 inline" />
-            )}
-          </div>
-
-          {node.birthDeath && (
-            <span
-              className={`text-[11px] font-medium ${
-                node.generation === 1 ? "text-slate-400" : "text-slate-500"
-              }`}
-            >
-              {node.birthDeath}
-            </span>
-          )}
-        </div>
-
-        {/* Role & Company */}
-        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-          <span
-            className={`text-xs font-bold ${
-              node.generation === 1 ? "text-amber-300" : "text-indigo-800"
-            }`}
-          >
-            {node.role}
-          </span>
-          {node.company && (
-            <span
-              className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
-                node.generation === 1
-                  ? "bg-slate-800 text-slate-300"
-                  : "bg-indigo-50 text-indigo-700 border border-indigo-200"
-              }`}
-            >
-              {node.company}
-            </span>
-          )}
-        </div>
-
-        {/* Spouses List */}
-        {node.spouses && node.spouses.length > 0 && (
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-            {node.spouses.map((sp, idx) => (
-              <div
-                key={idx}
-                className="text-[11px] bg-slate-100/90 text-slate-700 px-2 py-0.5 rounded font-medium flex items-center gap-1"
-              >
-                <span className="text-slate-400 font-bold">妻</span>
-                <span>{sp.name}</span>
-                {sp.birthDeath && (
-                  <span className="text-slate-400 text-[10px]">({sp.birthDeath})</span>
-                )}
-                {sp.familyOrigin && (
-                  <span className="text-[10px] text-slate-500">· {sp.familyOrigin}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Inter-Chaebol Marriage Callout Pill */}
-        {node.interMarriage && (
-          <div className="mt-2 pt-2 border-t border-rose-100 bg-rose-50/70 p-2 rounded-lg text-xs space-y-0.5 border border-rose-200">
-            <div className="flex items-center justify-between text-rose-900 font-black text-[11px]">
-              <span className="flex items-center gap-1">
-                <HeartHandshake className="w-3 h-3 text-rose-600" />
-                타 재벌 혼맥: {node.interMarriage.partnerName}
-              </span>
-              <span className="bg-rose-200 text-rose-900 text-[10px] px-1.5 py-0.2 rounded font-bold">
-                {node.interMarriage.partnerFamily}
-              </span>
-            </div>
-            <p className="text-[10px] text-rose-700 leading-tight">
-              {node.interMarriage.desc}
-            </p>
-          </div>
-        )}
-
-        {/* Children Collapse Toggle */}
-        {hasChildren && (
-          <div className="mt-2 pt-1 flex justify-end">
-            <button
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded transition"
-            >
-              {isExpanded ? (
-                <>
-                  <ChevronDown className="w-3 h-3" />
-                  <span>자녀 {node.children!.length}남매 접기</span>
-                </>
-              ) : (
-                <>
-                  <ChevronRight className="w-3 h-3" />
-                  <span>자녀 {node.children!.length}남매 펼치기</span>
-                </>
-              )}
+    <div className={depth ? "relative border-l border-[#d4d7e7] pl-3 sm:pl-6" : ""}>
+      {depth > 0 && <span aria-hidden className="absolute left-0 top-6 w-3 border-t border-[#d4d7e7] sm:w-6" />}
+      <div className={`rounded-xl border px-3 py-2.5 sm:px-4 sm:py-3 ${
+        node.match ? "border-[#5947db] bg-[#f3f1ff]" :
+        depth === 0 ? "border-[#ded9ff] bg-[#f7f6ff]" : "border-[#e3e6ef] bg-white"
+      }`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <strong className="text-base">{node.name}</strong>
+          {node.orderLabel && <span className="text-[13px] font-medium text-[#5947db]">{node.orderLabel}</span>}
+          {node.birthDeath && <span className="text-[13px] tabular-nums text-slate-600">{node.birthDeath}</span>}
+          {hasChildren && (
+            <button onClick={() => setIsExpanded(!isExpanded)} aria-expanded={isExpanded}
+              aria-label={`${node.name} 자녀 ${node.children!.length}명 ${isExpanded ? "접기" : "펼치기"}`}
+              className="ml-auto flex min-h-9 items-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-[#5947db] hover:bg-[#efecff]">
+              {isExpanded ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}
+              자녀 {node.children!.length}명 {isExpanded ? "접기" : "펼치기"}
             </button>
-          </div>
+          )}
+        </div>
+        <p className="mt-1 text-sm leading-relaxed text-slate-700">
+          {node.role}
+          {node.company && !node.role?.includes(node.company) && <span> · {node.company}</span>}
+        </p>
+        {node.spouses?.map((sp, index) => (
+          <p key={index} className="mt-1 text-[13px] leading-relaxed text-slate-600">
+            배우자 기록 · <strong className="font-semibold text-[#191d34]">{sp.name}</strong>
+            {sp.birthDeath && ` (${sp.birthDeath})`}{sp.familyOrigin && ` · ${sp.familyOrigin}`}
+          </p>
+        ))}
+        {node.marriage && (
+          <button onClick={() => showRecord(node.marriage!.id)}
+            className="mt-2 block w-full border-t border-[#e3e6ef] pt-2 text-left text-[13px] leading-relaxed text-slate-700">
+            <span className="flex items-center gap-1 font-semibold text-[#5947db]">
+              {isPastMarriage(node.marriage) ? "과거 혼인" : "종료 기록 없음"} · 기록과 출처 보기
+              <ArrowRight aria-hidden className="size-3.5" />
+            </span>
+            {node.marriage.label}
+          </button>
         )}
       </div>
-
-      {/* Recursive Children Branches */}
       {hasChildren && isExpanded && (
-        <div className="space-y-2 mt-1">
-          {node.children!.map((child) => (
-            <VisualTreeNodeComponent
-              key={child.id}
-              node={child}
-              searchQuery={searchQuery}
-              depth={depth + 1}
-            />
+        <div className="ml-1 mt-2 space-y-2 sm:ml-3">
+          {node.children!.map(child => (
+            <VisualTreeNodeComponent key={child.id} node={child} depth={depth + 1} />
           ))}
         </div>
       )}
@@ -227,28 +133,31 @@ const VisualTreeNodeComponent: React.FC<{
 export const GenealogyTree: React.FC<GenealogyTreeProps> = ({
   families,
   persons,
-  corporateGroups,
   relations,
   sources,
   selectedFamilyId,
+  selectedPersonId,
   onSelectFamily,
 }) => {
-  const [viewMode, setViewMode] = useState<"tree" | "cards">("tree");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const currentFamily = families.find(f => f.id === selectedFamilyId) || families[0];
+  const familyPersons = useMemo(
+    () => persons.filter(p => p.family_id === currentFamily.id),
+    [persons, currentFamily.id],
+  );
+  const selectedPerson = familyPersons.find(p => p.id === selectedPersonId);
 
-  const currentFamily =
-    families.find((f) => f.id === selectedFamilyId) || families[0];
-
-  // Structured family tree
-  const structuredFamily = (structuredData as Record<string, any>)[currentFamily.id];
-
-  // All persons belonging to this family
-  const familyPersons = useMemo(() => {
-    return persons.filter((p) => p.family_id === currentFamily.id);
-  }, [persons, currentFamily.id]);
+  // Only curated trees establish a parent/child link. Generation alone is insufficient.
+  const trees = structuredData as unknown as Record<string, { root?: TreeNode }>;
+  const treeRoot = trees[currentFamily.id]?.root;
+  const [viewMode, setViewMode] = useState<"tree" | "cards">(
+    treeRoot && !selectedPerson ? "tree" : "cards",
+  );
+  const [searchQuery, setSearchQuery] = useState(selectedPerson?.name ?? "");
+  const [exactPerson, setExactPerson] = useState(selectedPerson);
 
   // Filter persons by search query for Cards View
   const filteredFamilyPersons = useMemo(() => {
+    if (exactPerson) return [exactPerson];
     const q = searchQuery.trim().toLowerCase();
     if (!q) return familyPersons;
     return familyPersons.filter(
@@ -258,415 +167,230 @@ export const GenealogyTree: React.FC<GenealogyTreeProps> = ({
         (p.company && p.company.toLowerCase().includes(q)) ||
         (p.main_title && p.main_title.toLowerCase().includes(q))
     );
-  }, [familyPersons, searchQuery]);
+  }, [familyPersons, searchQuery, exactPerson]);
 
-  // Group by generation for Cards View
-  const gen1 = filteredFamilyPersons.filter((p) => p.gen === 1);
-  const gen2 = filteredFamilyPersons.filter((p) => p.gen === 2);
-  const gen3 = filteredFamilyPersons.filter((p) => p.gen === 3);
-  const gen4 = filteredFamilyPersons.filter((p) => p.gen === 4);
+  const generations = [...new Set(filteredFamilyPersons.map(p => p.gen))]
+    .sort((a, b) => a - b)
+    .map(gen => ({
+      gen,
+      label: gen ? `${gen}세대` : "세대 미상",
+      list: filteredFamilyPersons.filter(p => p.gen === gen),
+    }));
 
-  // Inter-chaebol marriages involving this family
-  const interMarriages = relations.filter(
-    (r) =>
-      r.type === "MARRIAGE" &&
-      r.is_inter_family &&
-      (r.fam_from === currentFamily.id || r.fam_to === currentFamily.id)
-  );
+  const interMarriages = useMemo(() => relations.filter(
+    r => matchesMarriage(r) && (r.fam_from === currentFamily.id || r.fam_to === currentFamily.id),
+  ), [relations, currentFamily.id]);
 
-  // Compute Tree Root: either from structuredData or dynamic fallback from persons
-  const treeRoot = useMemo<TreeNode | null>(() => {
-    if (structuredFamily && structuredFamily.root) {
-      return structuredFamily.root;
+  const visibleTree = useMemo(() => {
+    if (!treeRoot || viewMode !== "tree") return;
+    // Only show a marriage callout when this family and both names match
+    // a published record. Unlinked tree notes never create additional edges.
+    const names = new Map(persons.map(p => [p.id, p.name]));
+    const records = new Map<string, Relation>();
+    for (const m of interMarriages) {
+      const from = names.get(m.from_id);
+      const to = names.get(m.to_id);
+      if (from && to) records.set(m.fam_from === currentFamily.id ? `${from}|${to}` : `${to}|${from}`, m);
     }
-    if (familyPersons.length === 0) return null;
+    return prepareTree(treeRoot, searchQuery.trim().toLowerCase(), records);
+  }, [treeRoot, viewMode, searchQuery, interMarriages, persons, currentFamily.id]);
 
-    // Determine root person
-    const founder = familyPersons.find((p) => p.is_founder);
-    const minGen = Math.min(...familyPersons.map((p) => p.gen || 2));
-    const earliestPersons = familyPersons.filter((p) => (p.gen || 2) === minGen);
-    const rootPerson = founder || earliestPersons[0] || familyPersons[0];
-
-    const buildNode = (p: Person, gen: number, order?: string): TreeNode => {
-      const im = relations.find(
-        (r) =>
-          r.type === "MARRIAGE" &&
-          r.is_inter_family &&
-          (r.from_id === p.id || r.to_id === p.id)
-      );
-      const otherPersonId = im
-        ? im.from_id === p.id
-          ? im.to_id
-          : im.from_id
-        : null;
-      const otherPerson = otherPersonId
-        ? persons.find((x) => x.id === otherPersonId)
-        : null;
-      const otherFam = im
-        ? families.find(
-            (f) =>
-              f.id === (im.fam_from === currentFamily.id ? im.fam_to : im.fam_from)
-          )
-        : null;
-
-      // Clean footnote from desc
-      const cleanDesc = im?.desc
-        ? im.desc.replace(/\[[^\]]*\]/g, "").replace(/#/g, "").trim()
-        : `${currentFamily.name} - ${otherFam?.name || "타 대기업"} 간 정재계 혼맥`;
-
-      return {
-        id: p.id,
-        name: p.name,
-        birthDeath: p.birth ? `${p.birth} ~ ${p.death || ""}` : undefined,
-        role: p.role || (gen === 1 ? "창업 세대" : `${gen}세대`),
-        company: p.company || p.main_title,
-        generation: gen,
-        orderLabel: order || (p.is_founder ? "창업주" : `${gen}세대`),
-        interMarriage:
-          im && otherFam
-            ? {
-                partnerName: otherPerson?.name || "배우자",
-                partnerFamily: otherFam.name,
-                desc: cleanDesc,
-              }
-            : undefined,
-        children: [],
-      };
-    };
-
-    const root = buildNode(rootPerson, rootPerson.gen || 1, "선대/창업주");
-
-    // Remaining persons excluding rootPerson
-    const remaining = familyPersons.filter(
-      (p) => p.id !== rootPerson.id && p.name !== rootPerson.name
-    );
-
-    // Check parent-child relations from relations.json
-    const bloodRelations = relations.filter((r) => r.type === "BLOOD");
-    const parentToChildrenMap = new Map<string, Person[]>();
-    remaining.forEach((p) => {
-      const parentRel = bloodRelations.find((r) => r.to_id === p.id);
-      if (parentRel) {
-        const list = parentToChildrenMap.get(parentRel.from_id) || [];
-        list.push(p);
-        parentToChildrenMap.set(parentRel.from_id, list);
-      }
-    });
-
-    // Recursive tree constructor preventing duplicate nodes
-    const visitedIds = new Set<string>([rootPerson.id]);
-
-    const attachChildrenRecursively = (parentNode: TreeNode, parentPersonId: string) => {
-      const directChildren = parentToChildrenMap.get(parentPersonId) || [];
-      directChildren.forEach((childPerson, idx) => {
-        if (!visitedIds.has(childPerson.id) && childPerson.name !== parentNode.name) {
-          visitedIds.add(childPerson.id);
-          const childNode = buildNode(
-            childPerson,
-            childPerson.gen || parentNode.generation + 1,
-            `${idx + 1}남/녀`
-          );
-          attachChildrenRecursively(childNode, childPerson.id);
-          parentNode.children = parentNode.children || [];
-          parentNode.children.push(childNode);
-        }
-      });
-    };
-
-    attachChildrenRecursively(root, rootPerson.id);
-
-    // Any remaining persons not attached via explicit blood relation
-    const unattached = remaining.filter((p) => !visitedIds.has(p.id));
-    if (unattached.length > 0) {
-      const g2s = unattached.filter(
-        (p) => p.gen === 2 || p.gen <= (rootPerson.gen || 1) + 1
-      );
-      const higherGens = unattached.filter(
-        (p) => !g2s.some((g) => g.id === p.id)
-      );
-
-      root.children = root.children || [];
-      g2s.forEach((p, idx) => {
-        visitedIds.add(p.id);
-        const node = buildNode(p, p.gen || 2, `${idx + 1}남/녀`);
-        root.children!.push(node);
-      });
-
-      higherGens.forEach((p, idx) => {
-        if (!visitedIds.has(p.id)) {
-          visitedIds.add(p.id);
-          const node = buildNode(p, p.gen || 3, `${p.gen || 3}세대 직계 ${idx + 1}`);
-          root.children!.push(node);
-        }
-      });
-    }
-
-    return root;
-  }, [
-    structuredFamily,
-    familyPersons,
-    relations,
-    persons,
-    families,
-    currentFamily.id,
-  ]);
+  const resetQuery = () => {
+    setSearchQuery("");
+    setExactPerson(undefined);
+  };
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
-      {/* Top Selector & Overview */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider bg-indigo-100 px-2.5 py-0.5 rounded-full">
-              시각적 인터랙티브 가계도
+    <div className="space-y-4 text-[#191d34] [overflow-wrap:anywhere] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[#5947db]">
+      <section className="rounded-2xl border border-[#e3e6ef] bg-white p-4 sm:px-6 sm:py-5">
+        <div className="flex flex-col-reverse justify-between gap-3 md:flex-row md:items-center">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-live="polite">
+            <h2 className="text-2xl font-bold tracking-tight">{currentFamily.name}</h2>
+            <span className="text-sm text-slate-600">
+              기준 인물 · {currentFamily.founder}{currentFamily.founding_year ? ` (${currentFamily.founding_year}년)` : ""}
             </span>
-            <span className="text-xs text-slate-400 font-medium">
-              3~4세대 혈족·혼맥 계통 차트
-            </span>
-          </div>
-          <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-            <h2 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">
-              {currentFamily.name}
-            </h2>
-            <span className="text-xs px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-bold border border-slate-300">
-              창업주: {currentFamily.founder} ({currentFamily.founding_year}년)
-            </span>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200">
-              타 대기업 통혼 {interMarriages.length}건
-            </span>
-          </div>
-          <p className="text-slate-600 text-xs md:text-sm mt-2 max-w-3xl leading-relaxed">
-            {currentFamily.history_summary}
-          </p>
-        </div>
-
-        {/* Family Select Dropdown */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-          <label className="text-xs font-bold text-slate-500">가문 전환:</label>
-          <select
-            value={currentFamily.id}
-            onChange={(e) => {
-              onSelectFamily(e.target.value);
-              setSearchQuery("");
-            }}
-            className="px-3.5 py-2.5 text-xs font-black bg-slate-50 hover:bg-slate-100 text-slate-900 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 shadow-sm"
-          >
-            {families.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} (창업주: {f.founder})
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Control Bar: View Switcher (Visual Tree vs Generational Cards) & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-        {/* View Switcher Tabs */}
-        <div className="flex items-center gap-1 bg-slate-200 p-0.5 rounded-lg text-xs font-bold">
-          <button
-            onClick={() => setViewMode("tree")}
-            className={`px-3.5 py-1.5 rounded-md transition flex items-center gap-1.5 ${
-              viewMode === "tree"
-                ? "bg-white text-slate-900 shadow-sm font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <GitBranch className="w-4 h-4 text-indigo-600" />
-            <span>시각적 계통 수형도 (Visual Tree)</span>
-          </button>
-          <button
-            onClick={() => setViewMode("cards")}
-            className={`px-3.5 py-1.5 rounded-md transition flex items-center gap-1.5 ${
-              viewMode === "cards"
-                ? "bg-white text-slate-900 shadow-sm font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4 text-emerald-600" />
-            <span>세대별 스윔레인 뷰 (1~4세대)</span>
-            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.2 rounded-full font-bold">
-              {familyPersons.length}명
-            </span>
-          </button>
-        </div>
-
-        {/* Search in Current Family */}
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder={`${currentFamily.name} 인물 검색 (예: 회장, 이름)...`}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500 shadow-inner"
-          />
-        </div>
-      </div>
-
-      {/* VIEW MODE 1: VISUAL INTERACTIVE TREE CHART */}
-      {viewMode === "tree" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-            <span className="font-bold text-slate-700">
-              {currentFamily.name} 항렬·직계 자녀 계통 수형도
-            </span>
-            <span className="text-slate-400">
-              노드를 클릭하여 자녀 브랜치를 접거나 펼칠 수 있습니다.
-            </span>
-          </div>
-
-          <div className="bg-slate-50/60 p-6 md:p-8 rounded-2xl border border-slate-200 overflow-x-auto shadow-inner">
-            {treeRoot ? (
-              <VisualTreeNodeComponent
-                node={treeRoot}
-                searchQuery={searchQuery}
-              />
-            ) : (
-              <div className="text-center py-12 text-slate-400 text-xs">
-                가문 구성원 데이터를 불러오는 중입니다.
-              </div>
+            {interMarriages.length > 0 && (
+              <button className="flex min-h-9 items-center gap-1 text-sm font-semibold text-[#5947db] hover:underline"
+                onClick={() => showRecord("family-marriages")}>
+                가문 간 혼인 {interMarriages.length}건 <ArrowRight className="size-4" aria-hidden />
+              </button>
             )}
           </div>
+          <label className="relative flex h-11 min-w-0 shrink-0 items-center gap-3 rounded-xl border border-[#d5d9e7] px-3 md:w-80">
+            <span className="shrink-0 text-sm text-slate-600">가문 선택</span>
+            <select id="tree-family" value={currentFamily.id} onChange={event => onSelectFamily(event.target.value)}
+              className="h-full min-w-0 grow appearance-none truncate bg-transparent pr-6 text-base font-semibold md:text-sm">
+              {families.map(f => <option key={f.id} value={f.id}>{f.name} ({f.founder})</option>)}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-3 size-4 text-slate-600" />
+          </label>
         </div>
-      )}
+        {currentFamily.history_summary && <p className="mt-2 text-sm leading-relaxed text-slate-600">{currentFamily.history_summary}</p>}
+        <SourceList sourceIds={currentFamily.source_ids} sources={sources} />
+      </section>
 
-      {/* VIEW MODE 2: GENERATIONAL CARDS SWIMLANE */}
-      {viewMode === "cards" && (
-        <div className="space-y-6 bg-slate-50/50 p-6 rounded-2xl border border-slate-200">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <Users className="w-4 h-4 text-sky-600" />
-              <span>세대별 가계 인물 카드 뷰 (총 {familyPersons.length}명 수록)</span>
-            </h3>
-          </div>
-
-          {[
-            { gen: 1, label: "1세대 (창업 세대)", list: gen1 },
-            { gen: 2, label: "2세대 (선대회장 및 형제 세대)", list: gen2 },
-            { gen: 3, label: "3세대 (현 회장단 및 총수 세대)", list: gen3 },
-            { gen: 4, label: "4세대 (차세대 경영 세대)", list: gen4 },
-          ].map((gSection) => {
-            if (gSection.list.length === 0) return null;
-            return (
-              <div key={gSection.gen} className="relative pl-6 border-l-2 border-slate-300">
-                <span className="absolute -left-2.5 top-0 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-black flex items-center justify-center shadow">
-                  {gSection.gen}
-                </span>
-                <div className="text-xs font-black text-slate-700 mb-3 uppercase tracking-wider flex items-center gap-2">
-                  <span>{gSection.label}</span>
-                  <span className="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.2 rounded font-bold">
-                    {gSection.list.length}명
-                  </span>
+      <div className={interMarriages.length ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}>
+        <section className="min-w-0 space-y-4 rounded-2xl border border-[#e3e6ef] bg-white p-4 sm:p-5">
+          {!treeRoot && familyPersons.length === 0 ? (
+            <div role="status" className="text-center py-8 space-y-2">
+              <h3 className="text-base font-bold text-slate-800">등록된 가문 구성원이 없습니다.</h3>
+              <p className="text-sm text-slate-600">다른 가문을 선택해 인물과 혼인 기록을 찾아보세요.</p>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e3e6ef] pb-4">
+              {treeRoot ? (
+                <div role="group" aria-label="가계도 표시 방식" className="flex w-full rounded-xl bg-[#f6f7fb] p-1 text-sm font-semibold text-slate-600 sm:w-auto">
+                  <button
+                    onClick={() => { setExactPerson(undefined); setViewMode("tree"); }}
+                    aria-pressed={viewMode === "tree"}
+                    className="min-h-10 grow px-2 sm:px-3 rounded-lg flex items-center justify-center gap-1.5 aria-pressed:bg-white aria-pressed:text-[#5947db] aria-pressed:shadow-sm"
+                  >
+                    <GitBranch aria-hidden className="size-4 shrink-0" /> 가계도
+                  </button>
+                  <button
+                    onClick={() => setViewMode("cards")}
+                    aria-pressed={viewMode === "cards"}
+                    className="min-h-10 grow px-2 sm:px-3 rounded-lg flex items-center justify-center gap-1.5 aria-pressed:bg-white aria-pressed:text-[#5947db] aria-pressed:shadow-sm"
+                  >
+                    <LayoutGrid aria-hidden className="size-4 shrink-0" /> 세대별 인물 {familyPersons.length}명
+                  </button>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {gSection.list.map((p) => {
-                    const isLeader =
-                      p.role === "회장" || p.role === "부회장" || p.is_founder;
-                    return (
-                      <div
-                        key={p.id}
-                        className={`p-4 rounded-xl border transition flex flex-col justify-between ${
-                          isLeader
-                            ? "bg-white border-slate-300 shadow-sm hover:border-amber-400 hover:shadow-md"
-                            : "bg-slate-50 border-slate-200 hover:border-slate-300"
-                        }`}
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <div className="font-black text-slate-900 text-sm flex items-center gap-1.5">
-                                <span>{p.name}</span>
-                                {p.is_founder && (
-                                  <Crown className="w-3.5 h-3.5 text-amber-500 inline" />
-                                )}
-                              </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">
-                                {p.birth ? `${p.birth}년` : ""} ~{" "}
-                                {p.death ? `${p.death}년` : "현재"}
-                              </div>
-                            </div>
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded font-black ${
-                                isLeader
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-slate-200 text-slate-700"
-                              }`}
-                            >
-                              {p.role}
-                            </span>
-                          </div>
-
-                          {p.company && (
-                            <div className="text-xs text-indigo-700 font-bold">
-                              {p.company}
-                            </div>
-                          )}
-                          {p.main_title && p.main_title !== p.role && (
-                            <div className="text-xs text-slate-700 font-medium">
-                              {p.main_title}
-                            </div>
-                          )}
-
-                          {p.bio && (
-                            <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
-                              {p.bio}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+              ) : (
+                <p className="text-sm text-slate-600">부모·자녀 계통이 등록되지 않아 세대별로 표시합니다.</p>
+              )}
+              <div className="relative w-full sm:w-60">
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-3.5 size-4 text-slate-500" />
+                <input
+                  type="search"
+                  aria-label={`${currentFamily.name} 인물 검색`}
+                  placeholder={viewMode === "tree" ? "가계도에서 인물·배우자 검색" : "이름, 직책, 기업 검색"}
+                  value={searchQuery}
+                  onChange={e => {
+                    setSearchQuery(e.target.value);
+                    setExactPerson(undefined);
+                  }}
+                  className="h-11 w-full rounded-xl border border-[#d5d9e7] bg-white pl-9 pr-3 text-base md:text-sm"
+                />
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          )}
 
-      {/* Inter-Chaebol Marriage Connections List */}
-      {interMarriages.length > 0 && (
-        <div className="mt-6 pt-6 border-t border-slate-200">
-          <div className="flex items-center gap-2 mb-3">
-            <HeartHandshake className="w-4 h-4 text-rose-600" />
-            <h3 className="text-sm font-black text-slate-900">
-              {currentFamily.name} 중심 타 재벌 가문과의 직접 혼맥 결절점 ({interMarriages.length}건)
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {interMarriages.map((m) => {
-              const otherFamId = m.fam_from === currentFamily.id ? m.fam_to : m.fam_from;
-              const otherFam = families.find((f) => f.id === otherFamId);
-              return (
-                <div
-                  key={m.id}
-                  className="p-3.5 bg-rose-50/50 rounded-xl border border-rose-200 text-xs flex flex-col justify-between space-y-2"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between font-black text-slate-900">
-                      <span>{m.label}</span>
-                      {otherFam && (
-                        <span className="text-[10px] bg-rose-200 text-rose-900 px-1.5 py-0.2 rounded font-bold">
-                          {otherFam.name}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-600 text-[11px] leading-relaxed">
-                      {m.desc}
-                    </p>
-                  </div>
-                  {m.start_year && (
-                    <div className="text-[10px] text-slate-400 font-medium">
-                      혼인 시기: {m.start_year}년 {m.end_year ? `~ ${m.end_year}년 (이혼/사별)` : ""}
-                    </div>
-                  )}
+          {viewMode === "tree" && treeRoot && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[13px] text-slate-600">
+                <p role="status">
+                  {searchQuery.trim() ? "일치하는 인물과 그 선대를 표시합니다." : "자녀 수를 눌러 하위 가계도를 접거나 펼치세요."}
+                </p>
+                {searchQuery && <button className="min-h-9 font-semibold text-[#5947db] hover:underline" onClick={resetQuery}>
+                  전체 가계도 보기
+                </button>}
+              </div>
+              {visibleTree ? <VisualTreeNodeComponent key={searchQuery} node={visibleTree} /> : (
+                <div role="status" className="py-6 text-center text-sm text-slate-600">
+                  <p>가계도에 일치하는 인물이 없습니다.</p>
+                  <button className="mt-2 min-h-10 font-semibold text-[#5947db] hover:underline" onClick={() => setViewMode("cards")}>
+                    세대별 인물에서 검색하기
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+              )}
+            </div>
+          )}
+
+          {viewMode === "cards" && familyPersons.length > 0 && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 aria-live="polite" className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <Users className="size-4 text-[#5947db]" aria-hidden />
+                  {searchQuery.trim()
+                    ? `검색 결과 ${filteredFamilyPersons.length}명`
+                    : `세대별 인물 ${familyPersons.length}명`}
+                </h3>
+                {searchQuery && (
+                  <button onClick={resetQuery}
+                    className="min-h-9 text-sm font-semibold text-[#5947db] hover:underline">
+                    전체 인물 보기
+                  </button>
+                )}
+              </div>
+              {!filteredFamilyPersons.length && <p className="text-sm text-slate-600">검색어와 일치하는 인물이 없습니다.</p>}
+              {generations.length > 1 && (
+                <nav aria-label="세대별 이동" className="flex flex-wrap gap-2">
+                  {generations.map(section => (
+                    <button key={section.gen} onClick={() => showRecord(`generation-${section.gen}`)}
+                      className="min-h-10 rounded-lg bg-[#f6f7fb] px-3 text-sm font-medium hover:bg-[#efecff] hover:text-[#5947db]">
+                      {section.label} · {section.list.length}명
+                    </button>
+                  ))}
+                </nav>
+              )}
+              {generations.map(gSection => (
+                <section key={gSection.gen}>
+                  <h4 tabIndex={-1} id={`generation-${gSection.gen}`} className="scroll-mt-44 border-b border-[#e3e6ef] pb-2 text-base font-bold">
+                    {gSection.label} <span className="ml-1 text-sm font-medium text-[#5947db]">{gSection.list.length}명</span>
+                  </h4>
+                  <ul className="grid gap-x-6 sm:grid-cols-2">
+                    {gSection.list.map(p => (
+                      <li key={p.id} className="border-b border-[#e3e6ef] py-3">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <strong>{p.name}</strong>
+                          {p.is_founder && <span className="text-xs font-semibold text-[#5947db]">창업주</span>}
+                          <span className="text-xs text-slate-600">
+                            {p.birth ? `${p.birth}년 출생` : "출생 연도 미상"}{p.death ? ` · ${p.death}년 사망` : ""}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-700">{[p.company, p.role].filter(value => value && value !== "-").join(" · ")}</p>
+                        {p.main_title && p.main_title !== p.role && <p className="text-sm text-slate-600">{p.main_title}</p>}
+                        {p.bio && <p className="mt-1 text-[13px] leading-relaxed text-slate-600">{p.bio}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </section>
+        {interMarriages.length > 0 && (
+          <aside className="min-w-0 rounded-2xl border border-[#e3e6ef] bg-white px-4 sm:px-5">
+            <h3 tabIndex={-1} id="family-marriages" className="flex scroll-mt-44 items-center gap-2 border-b border-[#e3e6ef] py-4 text-lg font-bold tracking-tight">
+              <HeartHandshake className="size-5 shrink-0 text-[#5947db]" aria-hidden />
+              가문 간 혼인 기록 {interMarriages.length}건
+            </h3>
+            <div className="divide-y divide-[#e3e6ef]">
+              {interMarriages.map((m) => {
+                const otherFamId = m.fam_from === currentFamily.id ? m.fam_to : m.fam_from;
+                const otherFam = families.find((f) => f.id === otherFamId);
+                return (
+                  <div
+                    key={m.id}
+                    id={m.id}
+                    tabIndex={-1}
+                    className="scroll-mt-44 py-4 text-sm focus:bg-[#f7f6ff]"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap-reverse items-center justify-between gap-x-2">
+                        <span className="text-[13px] text-slate-600">
+                          {isPastMarriage(m) ? "과거 혼인" : "종료 기록 없음"}
+                          {m.start_year ? ` · ${m.start_year}년 혼인` : ""}
+                          {m.end_year ? ` · ${m.end_year}년 종료` : ""}
+                        </span>
+                        {otherFam && (
+                          <button onClick={() => onSelectFamily(otherFam.id)}
+                            className="flex min-h-10 items-center gap-1 font-semibold text-[#5947db] hover:underline">
+                            {otherFam.name} 가계도 <ArrowRight className="size-4 shrink-0" aria-hidden />
+                          </button>
+                        )}
+                      </div>
+                      <p className="font-bold text-sm text-slate-900">{m.label}</p>
+                      {m.desc && <p className="text-slate-700 text-sm leading-relaxed">{m.desc}</p>}
+                    </div>
+                    <RelationSources relation={m} sources={sources} />
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
 };

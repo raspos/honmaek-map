@@ -1,270 +1,150 @@
-import React, { useState, useRef } from "react";
-import { Family, Person, Relation, Source, ShortestPathInfo } from "../types";
-import { Search, ArrowRight, ShieldCheck, Download, AlertCircle, Sparkles } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRightLeft, Download } from "lucide-react";
 import { toPng } from "html-to-image";
+import type { Person, Source } from "../types";
+import { type FamilyGraph, shortestPath } from "../graphAnalysis";
+import { isPastMarriage } from "../relations";
+import { RelationSources } from "./RelationSources";
 
 interface PathFinderProps {
-  families: Family[];
+  graph: FamilyGraph;
   persons: Person[];
-  relations: Relation[];
   sources: Source[];
-  shortestPaths: Record<string, Record<string, ShortestPathInfo>>;
+  scopeText: string;
+  start: string;
+  end: string;
+  selectPair: (start: string, end: string) => void;
 }
 
-export const PathFinder: React.FC<PathFinderProps> = ({
-  families,
-  persons,
-  relations,
-  sources,
-  shortestPaths,
-}) => {
-  const [sourceFamId, setSourceFamId] = useState<string>("FAM_SAMSUNG");
-  const [targetFamId, setTargetFamId] = useState<string>("FAM_HANWHA");
-  const [hasSearched, setHasSearched] = useState<boolean>(true);
+export function PathFinder({
+  graph, persons, sources, scopeText, start, end, selectPair,
+}: PathFinderProps) {
   const resultRef = useRef<HTMLDivElement>(null);
+  const [exportFailed, setExportFailed] = useState(false);
+  const people = useMemo(() => new Map(persons.map(p => [p.id, p])), [persons]);
+  const options = [...graph.values()].map(({ family }) => (
+    <option key={family.id} value={family.id}>
+      {family.name}{family.founder && ` · ${family.founder}`}
+    </option>
+  ));
+  const path = shortestPath(graph, start, end);
+  const from = graph.get(start)?.family.name;
+  const to = graph.get(end)?.family.name;
+  const selectStyle = "block w-full min-h-11 mt-1.5 px-3 py-2 text-base sm:text-sm font-medium text-[#191d34] bg-white rounded-xl border border-[#d5d8e4] hover:border-[#5947db] cursor-pointer";
 
-  const sourceFam = families.find((f) => f.id === sourceFamId) || families[0];
-  const targetFam = families.find((f) => f.id === targetFamId) || families[1];
-
-  // Lookup precomputed path
-  const pathInfo = shortestPaths[sourceFamId]?.[targetFamId];
-
-  // Build step-by-step detailed chain
-  const getDetailedSteps = () => {
-    if (!pathInfo || !pathInfo.path_nodes || pathInfo.path_nodes.length < 2) return [];
-
-    const steps = [];
-    for (let i = 0; i < pathInfo.path_nodes.length - 1; i++) {
-      const u = pathInfo.path_nodes[i];
-      const v = pathInfo.path_nodes[i + 1];
-      const uFam = families.find((f) => f.id === u);
-      const vFam = families.find((f) => f.id === v);
-
-      // Find the inter-family marriage relation connecting u and v
-      const rel = relations.find(
-        (r) =>
-          r.type === "MARRIAGE" &&
-          r.is_inter_family &&
-          ((r.fam_from === u && r.fam_to === v) || (r.fam_from === v && r.fam_to === u))
-      );
-
-      const p1 = rel ? persons.find((p) => p.id === rel.from_id) : null;
-      const p2 = rel ? persons.find((p) => p.id === rel.to_id) : null;
-
-      steps.push({
-        stepNumber: i + 1,
-        fromFam: uFam,
-        toFam: vFam,
-        relation: rel,
-        person1: p1,
-        person2: p2,
-      });
-    }
-    return steps;
-  };
-
-  const detailedSteps = getDetailedSteps();
-
-  const handleExportPNG = async () => {
+  async function exportPath() {
     if (!resultRef.current) return;
+    setExportFailed(false);
     try {
-      const dataUrl = await toPng(resultRef.current, { backgroundColor: "#ffffff" });
       const link = document.createElement("a");
-      link.download = `혼맥경로_${sourceFam.name}_${targetFam.name}.png`;
-      link.href = dataUrl;
+      link.href = await toPng(resultRef.current, { backgroundColor: "#ffffff" });
+      link.download = `가문경로_${from}_${to}.png`;
       link.click();
-    } catch (err) {
-      console.error("Export failed:", err);
+    } catch {
+      setExportFailed(true);
     }
-  };
+  }
 
   return (
-    <div className="bg-white rounded-xl shadow border border-slate-200 p-6 space-y-6">
-      {/* Header */}
-      <div>
-        <span className="text-xs font-bold text-rose-600 uppercase tracking-wider bg-rose-50 px-2 py-0.5 rounded">
-          핵심 기능: 혼맥 경로 탐색기 (Shortest Path Finder)
-        </span>
-        <h2 className="text-xl font-black text-slate-900 mt-1">
-          두 기업 가문은 혈연·혼인으로 어떻게 이어져 있을까?
-        </h2>
-        <p className="text-xs text-slate-600 mt-1">
-          실제 데이터베이스에 등록·검증된 혈연 및 혼인 관계만을 기반으로 최단 연결 경로를 탐색합니다. (기업 간 거래나 임원 겸직은 제외)
-        </p>
-      </div>
-
-      {/* Selectors & Search Controls */}
-      <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 flex flex-col md:flex-row items-center gap-4">
-        {/* Source Family */}
-        <div className="flex-1 w-full">
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">출발 가문 (A)</label>
-          <select
-            value={sourceFamId}
-            onChange={(e) => {
-              setSourceFamId(e.target.value);
-              setHasSearched(true);
-            }}
-            className="w-full px-3 py-2 text-xs font-bold bg-white text-slate-900 rounded-lg border border-slate-300 focus:outline-none focus:border-rose-500 shadow-sm"
-          >
-            {families.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} (창업주: {f.founder})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="text-slate-400 mt-4 hidden md:block">
-          <ArrowRight className="w-5 h-5 text-rose-500" />
-        </div>
-
-        {/* Target Family */}
-        <div className="flex-1 w-full">
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">도착 가문 (B)</label>
-          <select
-            value={targetFamId}
-            onChange={(e) => {
-              setTargetFamId(e.target.value);
-              setHasSearched(true);
-            }}
-            className="w-full px-3 py-2 text-xs font-bold bg-white text-slate-900 rounded-lg border border-slate-300 focus:outline-none focus:border-rose-500 shadow-sm"
-          >
-            {families.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} (창업주: {f.founder})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Action Button */}
-        <div className="w-full md:w-auto mt-4 md:mt-0 flex flex-col gap-2">
-          <button
-            onClick={() => setHasSearched(true)}
-            className="w-full px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg shadow transition flex items-center justify-center gap-1.5"
-          >
-            <Search className="w-4 h-4" />
-            <span>경로 탐색 실행</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Action / Export Toolbar */}
-      <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-        <span className="font-semibold text-slate-700">
-          가문 간 실질 혼인(사돈) 네트워크 기반 최단 경로 계산
-        </span>
-        {pathInfo && (
-          <button
-            onClick={handleExportPNG}
-            className="flex items-center gap-1 text-slate-700 hover:text-slate-900 font-semibold bg-slate-100 px-3 py-1 rounded border border-slate-300 transition"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>경로 PNG 저장</span>
+    <section id="path-selection" className="min-w-0 scroll-mt-44 px-4 py-5 sm:px-6 sm:py-6" tabIndex={-1} aria-label="가문 간 최단경로">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="text-lg font-bold tracking-tight">두 가문은 어떻게 이어져 있을까?</h3>
+        {path && path.length > 1 && (
+          <button onClick={exportPath} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] font-semibold text-[#5947db] hover:underline">
+            <Download className="size-4" aria-hidden="true" />
+            경로 PNG 저장
           </button>
         )}
       </div>
+      {exportFailed && <p role="alert" className="text-sm font-medium">이미지를 저장하지 못했습니다. 다시 시도해 주세요.</p>}
 
-      {/* Result Display Area */}
-      {hasSearched && (
-        <div ref={resultRef} className="space-y-4 pt-2">
-          {sourceFamId === targetFamId ? (
-            <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 text-center text-slate-600 text-xs">
-              출발 가문과 도착 가문이 동일합니다. 서로 다른 두 가문을 선택해주세요.
-            </div>
-          ) : !pathInfo ? (
-            <div className="p-6 bg-amber-50 rounded-xl border border-amber-200 text-slate-700 text-xs flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="font-bold text-amber-900">
-                  직접적 또는 간접적 혼맥 연결 경로가 확인되지 않았습니다.
-                </strong>
-                <p className="mt-1 text-slate-600 leading-relaxed">
-                  현재 공식 검증된 데이터베이스 상에서 <strong>{sourceFam.name}</strong>과(와){" "}
-                  <strong>{targetFam.name}</strong> 사이의 직계 혈연·혼인 연결고리가 존재하지 않습니다.
-                  (확인되지 않은 루머나 사교 관계는 제외 원칙에 따라 경로 계산에 반영하지 않습니다)
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end sm:gap-4">
+        <label className="block min-w-0 text-[13px] font-semibold text-[#555a70]">
+          출발 가문
+          <select value={start} className={selectStyle} onChange={e => selectPair(e.target.value, end)}>
+            {options}
+          </select>
+        </label>
+        <button aria-label="출발 가문과 도착 가문 바꾸기" title="출발·도착 바꾸기"
+          onClick={() => selectPair(end, start)}
+          className="col-start-2 row-span-2 row-start-1 grid size-11 place-items-center rounded-xl border border-[#e3e6ef] text-[#5947db] hover:bg-[#f6f7fb] sm:row-span-1">
+          <ArrowRightLeft className="size-[18px] rotate-90 sm:rotate-0" aria-hidden="true" />
+        </button>
+        <label className="block min-w-0 text-[13px] font-semibold text-[#555a70]">
+          도착 가문
+          <select value={end} className={selectStyle} onChange={e => selectPair(start, e.target.value)}>
+            {options}
+          </select>
+        </label>
+      </div>
+
+      <div ref={resultRef} className="mt-5 bg-white">
+        <div role="status" className="rounded-xl bg-[#f6f7fb] p-4 text-sm leading-relaxed sm:px-5">
+          {start === end ? (
+            <p>서로 다른 두 가문을 골라 주세요.</p>
+          ) : !path ? (
+            <p>
+              <strong>{from} ↔ {to}</strong> 사이를 잇는 경로를 찾지 못했습니다.
+              혼인 범위나 혈연 포함 여부를 바꿔 보세요. 수록된 기록이 부족할 수도 있습니다.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <strong className="text-xl font-bold tracking-tight text-[#5947db] sm:text-2xl">최소 {path.length - 1}단계</strong>
+              <div className="min-w-0 flex-auto">
+                <p className="text-base font-semibold">{from} ↔ {to}</p>
+                <p className="mt-0.5 text-[#555a70]">
+                  경유 가문 {path.length - 2}개
+                  {path.length > 2 && ` · ${path.slice(1, -1).map(id => graph.get(id)!.family.name).join(" → ")}`}
                 </p>
               </div>
             </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-rose-200 shadow-sm p-6 space-y-6">
-              {/* Summary Banner */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-rose-50/70 rounded-lg border border-rose-200">
-                <div>
-                  <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded">
-                    탐색 결과: 연결 확인
-                  </span>
-                  <div className="text-base font-black text-slate-900 mt-1">
-                    {sourceFam.name} ↔ {targetFam.name} : 최소{" "}
-                    <span className="text-rose-600 underline font-black">{pathInfo.steps}단계</span> 혼맥 연결
-                  </div>
-                </div>
-                <div className="text-xs text-slate-600">
-                  경유 가문: <strong className="text-slate-900">{pathInfo.path_nodes.length}개</strong>
-                </div>
-              </div>
-
-              {/* Step-by-Step Visual Pathway */}
-              <div className="space-y-4">
-                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-rose-500" />
-                  <span>단계별 인물 및 혼맥 사슬 (Chain of Marriages)</span>
-                </div>
-
-                <div className="relative border-l-2 border-rose-300 ml-4 pl-6 space-y-6">
-                  {detailedSteps.map((s, idx) => (
-                    <div key={idx} className="relative">
-                      {/* Circle Indicator */}
-                      <span className="absolute -left-[31px] top-0 w-6 h-6 rounded-full bg-rose-600 text-white font-black text-xs flex items-center justify-center shadow">
-                        {s.stepNumber}
-                      </span>
-
-                      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-900">
-                            {s.fromFam?.name} <span className="text-rose-600">➔</span> {s.toFam?.name}
-                          </span>
-                          <span className="text-[10px] bg-rose-100 text-rose-800 font-semibold px-2 py-0.5 rounded">
-                            {s.relation?.label}
-                          </span>
-                        </div>
-
-                        {/* Person connection */}
-                        <div className="text-xs text-slate-800 bg-white p-2.5 rounded border border-slate-200">
-                          <strong>{s.person1?.name}</strong> ({s.person1?.role}) ↔{" "}
-                          <strong>{s.person2?.name}</strong> ({s.person2?.role})
-                        </div>
-
-                        <p className="text-[11px] text-slate-600 leading-relaxed">{s.relation?.desc}</p>
-
-                        {/* Sources */}
-                        <div className="flex items-center gap-2 pt-1 border-t border-slate-200 text-[10px] text-slate-500">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>검증 출처:</span>
-                          {s.relation?.source_ids?.map((sid) => {
-                            const src = sources.find((src) => src.id === sid);
-                            return src ? (
-                              <a
-                                key={src.id}
-                                href={src.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-indigo-600 underline font-semibold hover:text-indigo-800"
-                              >
-                                {src.publisher}
-                              </a>
-                            ) : null;
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
           )}
+          <p className="mt-2 text-[13px] text-[#60657a]">{scopeText}</p>
         </div>
-      )}
-    </div>
+
+        {path && path.length > 1 && (
+          <ol className="mt-5" aria-label="최단경로의 단계별 관계">
+            {path.slice(1).map((id, index) => {
+              const previous = path[index];
+              const node = graph.get(previous)!;
+              const records = node.neighbors.get(id)!;
+              return (
+                <li key={id} className="relative pb-6 pl-10 last:pb-1 before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-[#e3e6ef] last:before:hidden">
+                  <h4 className="flex min-h-7 items-center text-[15px] font-bold tracking-tight sm:text-base">
+                    <span className="absolute top-0 left-0 grid size-7 place-items-center rounded-full bg-[#5947db] text-[13px] font-semibold text-white">{index + 1}</span>
+                    {node.family.name} → {graph.get(id)!.family.name}
+                  </h4>
+                  <div className="mt-1 divide-y divide-[#e3e6ef]">
+                    {records.map(record => {
+                      const forward = record.fam_from === previous;
+                      const first = people.get(forward ? record.from_id : record.to_id);
+                      const second = people.get(forward ? record.to_id : record.from_id);
+                      const kind = record.type === "BLOOD" ? "혈연"
+                        : isPastMarriage(record) ? "과거 혼인" : "혼인 · 종료 기록 없음";
+                      return (
+                        <div key={record.id} className="space-y-1.5 py-2 text-sm leading-relaxed text-[#555a70] [&_a]:text-[#5947db]">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <strong className="font-semibold text-[#191d34]">
+                              {first && second ? `${first.name} ↔ ${second.name}` : record.label}
+                            </strong>
+                            <span className="text-[13px] font-medium">
+                              {kind}
+                              {record.type === "MARRIAGE" && record.start_year && ` · ${record.start_year}년`}
+                              {record.type === "MARRIAGE" && record.end_year && ` ~ ${record.end_year}년`}
+                            </span>
+                          </div>
+                          {record.desc && <p>{record.desc}</p>}
+                          <RelationSources relation={record} sources={sources} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </section>
   );
-};
+}

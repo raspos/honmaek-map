@@ -12,7 +12,7 @@ export interface Family {
   name: string;
   founder: string;
   origin_region: string;
-  founding_year: number;
+  founding_year: number | null;
   verification_status: "VERIFIED" | "REVIEW" | "SEED" | "DISPUTED";
   history_summary: string;
   related_groups: string[];
@@ -40,7 +40,7 @@ export interface Person {
   id: string;
   name: string;
   family_id: string;
-  birth: number;
+  birth: number | null;
   death: number | null;
   gen: number;
   role: string;
@@ -59,6 +59,7 @@ export interface Relation {
   label: string;
   start_year?: number;
   end_year?: number | null;
+  ended?: boolean;
   status: "VERIFIED" | "REVIEW" | "SEED" | "DISPUTED";
   is_inter_family?: boolean;
   fam_from?: string;
@@ -67,34 +68,12 @@ export interface Relation {
   source_ids?: string[];
 }
 
-export interface KPIsAndMetrics {
-  families_total_count: number;
-  families_verified_count: number;
-  persons_total_count: number;
-  corporate_groups_count: number;
-  verified_marriages_count: number;
-  inter_family_marriages_count: number;
-  business_relations_count: number;
-  verification_rate_percent: number;
-  last_updated: string;
-  centrality_rankings: {
-    by_degree: { family_id: string; score: number; name: string }[];
-    by_betweenness: { family_id: string; score: number; name: string }[];
-    by_closeness: { family_id: string; score: number; name: string }[];
-  };
-}
-
 export interface TimelineEvent {
   year: number;
   type: "MARRIAGE" | "SPINOFF" | "BUSINESS" | "FOUNDING";
   title: string;
   desc: string;
   groups: string[];
-}
-
-export interface ShortestPathInfo {
-  steps: number;
-  path_nodes: string[];
 }
 
 export type CrossMatrix = Record<

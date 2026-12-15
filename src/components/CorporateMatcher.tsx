@@ -1,20 +1,17 @@
+import { currentPage, savePage } from "../navigation";
 import React, { useState, useMemo } from "react";
 import {
-  Building2,
+  ArrowRight,
+  ChevronDown,
+  Network,
   Users,
   Search,
-  HeartHandshake,
-  GitBranch,
-  ShieldCheck,
-  Share2,
-  TrendingUp,
-  ExternalLink,
-  ChevronRight,
-  ArrowRight,
-  Coins,
-  Sparkles,
 } from "lucide-react";
-import { Family, Person, CorporateGroup, Relation } from "../types";
+import type { Family, Person, CorporateGroup, Relation, Source } from "../types";
+import { isPastMarriage, matchesMarriage } from "../relations";
+import { RelationSources, SourceList } from "./RelationSources";
+import { GroupAssets, LineageButton } from "./PanChaebolLineageView";
+import { EquitySource } from "./SharedEquityNetwork";
 import sharedEquityData from "../data/shared_equity.json";
 
 interface CorporateMatcherProps {
@@ -22,22 +19,62 @@ interface CorporateMatcherProps {
   families: Family[];
   persons: Person[];
   relations: Relation[];
+  sources: Source[];
+  selectedGroupId?: string;
+  onGroupChange?: (id: string) => void;
   onNavigateToFamily: (familyId: string) => void;
   onNavigateToSpinoff: (familyId: string) => void;
   onNavigateToNetwork: (familyId: string) => void;
 }
 
+const quickGroups = [
+  { id: "GRP_SAMSUNG", name: "삼성전자" },
+  { id: "GRP_HYUNDAI_MOTOR", name: "현대자동차" },
+  { id: "GRP_SK", name: "SK하이닉스" },
+  { id: "GRP_LG", name: "LG화학" },
+  { id: "GRP_LS", name: "LS(LS전선·E1)" },
+  { id: "GRP_HANWHA", name: "한화(아워홈)" },
+  { id: "GRP_CJ", name: "CJ" },
+  { id: "GRP_SHINSEGAE", name: "신세계(이마트)" },
+  { id: "GRP_HANJIN", name: "대한항공" },
+  { id: "GRP_GS", name: "GS칼텍스" },
+  { id: "GRP_HD_HYUNDAI", name: "HD현대" },
+  { id: "GRP_MERITZ", name: "메리츠금융" },
+  { id: "GRP_SAMPYO", name: "삼표" },
+  { id: "GRP_DAESANG", name: "대상" },
+  { id: "GRP_YOUNGPOONG", name: "고려아연" },
+];
+
+const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+
 export const CorporateMatcher: React.FC<CorporateMatcherProps> = ({
   corporateGroups,
   families,
-  persons,
+  sources,
+  selectedGroupId,
+  onGroupChange,
   relations,
   onNavigateToFamily,
   onNavigateToSpinoff,
   onNavigateToNetwork,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedGroupId, setSelectedGroupId] = useState<string>("GRP_SAMSUNG");
+  const [highlight, setHighlight] = useState(0);
+  const [localId, setLocalId] = useState(selectedGroupId ?? "GRP_SAMSUNG");
+  const [includePast, setIncludePast] = useState(() => currentPage().searchParams.get("showPast") !== "0");
+  const currentId = onGroupChange ? selectedGroupId : localId;
+  function chooseGroup(id: string) {
+    setSearchQuery("");
+    setHighlight(0);
+    if (onGroupChange) onGroupChange(id);
+    else setLocalId(id);
+    if (!includePast) {
+      const url = currentPage();
+      url.searchParams.set("showPast", "0");
+      savePage(url);
+    }
+    requestAnimationFrame(() => document.getElementById("corporate-profile")?.focus({preventScroll: true}));
+  }
 
   // Flatten all searchable companies (group names + key_companies)
   const allCompanyItems = useMemo(() => {
@@ -60,436 +97,272 @@ export const CorporateMatcher: React.FC<CorporateMatcherProps> = ({
 
   // Filtered dropdown matches
   const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalize(searchQuery);
     if (!q) return [];
     return allCompanyItems
-      .filter((item) => item.companyName.toLowerCase().includes(q))
-      .slice(0, 10);
+      .filter(item => normalize(item.companyName).includes(q) ||
+        (item.isFlagship && normalize(item.companyName + "그룹").includes(q)))
+      .sort((a, b) => Number(normalize(b.companyName) === q) - Number(normalize(a.companyName) === q));
   }, [searchQuery, allCompanyItems]);
 
   const selectedGroup = useMemo(() => {
     return (
-      corporateGroups.find((g) => g.id === selectedGroupId) || corporateGroups[0]
+      corporateGroups.find((g) => g.id === currentId) || corporateGroups[0]
     );
-  }, [corporateGroups, selectedGroupId]);
+  }, [corporateGroups, currentId]);
 
   const matchedFamily = useMemo(() => {
     if (!selectedGroup) return null;
     return families.find((f) => f.id === selectedGroup.family_id) || null;
   }, [families, selectedGroup]);
 
-  // Find all inter-chaebol marriages involving this family
-  const inLawMarriages = useMemo(() => {
-    if (!matchedFamily) return [];
-    return relations.filter(
-      (r) =>
-        r.type === "MARRIAGE" &&
-        r.is_inter_family &&
-        (r.fam_from === matchedFamily.id || r.fam_to === matchedFamily.id)
-    );
-  }, [relations, matchedFamily]);
-
-  // Map in-law families and their associated corporate groups
   const connectedCorporateInLaws = useMemo(() => {
     if (!matchedFamily) return [];
-    const results: {
-      marriage: Relation;
-      partnerFamily: Family;
-      partnerGroups: CorporateGroup[];
-    }[] = [];
-
-    inLawMarriages.forEach((m) => {
-      const partnerFamId =
-        m.fam_from === matchedFamily.id ? m.fam_to : m.fam_from;
-      const partnerFam = families.find((f) => f.id === partnerFamId);
-      if (partnerFam) {
-        const partnerGrps = corporateGroups.filter(
-          (g) => g.family_id === partnerFam.id
-        );
-        results.push({
-          marriage: m,
-          partnerFamily: partnerFam,
-          partnerGroups: partnerGrps,
-        });
-      }
+    return relations.flatMap(marriage => {
+      if (!matchesMarriage(marriage, includePast ? "all" : "current")) return [];
+      const partnerId = marriage.fam_from === matchedFamily.id
+        ? marriage.fam_to
+        : marriage.fam_to === matchedFamily.id ? marriage.fam_from : undefined;
+      if (!partnerId) return [];
+      const partnerFamily = families.find(f => f.id === partnerId);
+      if (!partnerFamily) return [];
+      const partnerGroups = corporateGroups.filter(g => g.family_id === partnerId);
+      return [{ marriage, partnerFamily, partnerGroups }];
     });
-
-    return results;
-  }, [matchedFamily, inLawMarriages, families, corporateGroups]);
+  }, [relations, matchedFamily, families, corporateGroups, includePast]);
 
   // Find shared equity / JVs involving this corporate group
   const groupJVs = useMemo(() => {
     if (!selectedGroup) return [];
-    return (sharedEquityData as any[]).filter((jv) => {
-      const parties = jv.parties || [];
-      return parties.some(
-        (p: any) =>
-          p.group_id === selectedGroup.id ||
-          (p.company &&
-            selectedGroup.key_companies &&
-            selectedGroup.key_companies.includes(p.company))
-      );
-    });
+    return sharedEquityData.filter(jv =>
+      jv.source_group_id === selectedGroup.id || jv.target_group_id === selectedGroup.id
+    );
   }, [selectedGroup]);
 
   return (
-    <div className="space-y-6">
-      {/* Header & Description */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black text-indigo-700 bg-indigo-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                2번 핵심 기능 · 기업별 매칭
-              </span>
-              <span className="text-xs text-slate-400 font-medium">
-                기업/계열사 기반 혼맥 및 혈통 가문 매칭 시스템
-              </span>
-            </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-1 flex items-center gap-2">
-              <Building2 className="w-6 h-6 text-indigo-600" />
-              <span>기업으로 찾는 혼맥·사돈 네트워크 매칭</span>
-            </h2>
-            <p className="text-slate-600 text-xs md:text-sm mt-1 max-w-3xl leading-relaxed">
-              알고 싶은 기업(예: 삼성전자, 현대차, 대한항공, CJ, 아워홈, 삼표, 고려아연 등)을 검색하거나 선택하면, 해당 기업의 소속 가문, 총수, 모태 뿌리와 함께 <strong>혼맥(사돈)으로 연결된 다른 대기업군</strong> 및 <strong>지분 제휴 파트너</strong>를 즉시 확인할 수 있습니다.
-            </p>
-          </div>
-
-          {/* Quick Search Input */}
-          <div className="relative w-full lg:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+    <div className="space-y-4 text-[#191d34] [overflow-wrap:anywhere] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[#5947db]">
+      <section aria-label="기업 선택" className="rounded-2xl border border-[#e3e6ef] bg-white p-4 md:px-6 md:py-5">
+        <div className="grid gap-3 lg:grid-cols-[1fr_minmax(18rem,25rem)_14rem] lg:items-center">
+          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">기업으로 찾는 가문과 혼맥</h2>
+          <div className="relative" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setSearchQuery("");
+          }}>
+            <Search aria-hidden className="absolute left-3 top-3.5 size-4 text-slate-500" />
             <input
-              type="text"
-              placeholder="기업명 검색 (예: 기아, CJ제일제당, 아워홈)..."
+              type="search"
+              role="combobox"
+              aria-label="그룹 또는 계열사 검색"
+              aria-autocomplete="list"
+              aria-expanded={searchMatches.length > 0}
+              aria-controls={searchMatches.length ? "company-results" : undefined}
+              aria-activedescendant={searchMatches[highlight] ? `company-result-${highlight}` : undefined}
+              placeholder="기업명 또는 계열사 검색"
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Escape") setSearchQuery("");
+                if (!searchMatches.length) return;
+                if (event.key === "Enter") chooseGroup(searchMatches[highlight].group.id);
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const step = event.key === "ArrowDown" ? 1 : -1;
+                  const next = (highlight + step + searchMatches.length) % searchMatches.length;
+                  setHighlight(next);
+                  document.getElementById(`company-result-${next}`)?.scrollIntoView({block: "nearest"});
+                }
+              }}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500 shadow-inner font-bold"
+              onChange={event => { setSearchQuery(event.target.value); setHighlight(0); }}
+              className="h-11 w-full rounded-xl border border-[#d5d9e7] bg-[#f6f7fb] pl-10 pr-3 text-base md:text-sm"
             />
-
-            {/* Dropdown Suggestions */}
-            {searchMatches.length > 0 && (
-              <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-60 overflow-y-auto">
-                {searchMatches.map((m, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setSelectedGroupId(m.group.id);
-                      setSearchQuery("");
-                    }}
-                    className="w-full text-left px-3.5 py-2 text-xs hover:bg-indigo-50 flex items-center justify-between border-b border-slate-100 last:border-b-0"
-                  >
-                    <div>
-                      <span className="font-black text-slate-900">
-                        {m.companyName}
-                      </span>
-                      {!m.isFlagship && (
-                        <span className="text-[10px] text-slate-400 ml-1.5">
-                          ({m.group.name}그룹 소속)
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] bg-indigo-100 text-indigo-800 px-1.5 py-0.2 rounded font-bold">
-                      선택
-                    </span>
-                  </button>
-                ))}
+            {searchQuery.trim() && (
+              <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-[#e3e6ef] bg-white shadow-lg">
+                <p role="status" className="px-4 py-2 text-xs text-slate-600">
+                  {searchMatches.length ? `검색 결과 ${searchMatches.length}건` : "일치하는 기업이 없습니다. 다른 이름으로 검색해 보세요."}
+                </p>
+                {!!searchMatches.length && (
+                  <ul id="company-results" role="listbox" aria-label="기업 검색 결과" className="max-h-60 overflow-y-auto">
+                    {searchMatches.map((item, index) => (
+                      <li key={index} role="option" id={`company-result-${index}`} aria-selected={index === highlight}
+                        onMouseDown={event => event.preventDefault()} onClick={() => chooseGroup(item.group.id)}
+                        className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[#f6f7fb] aria-selected:bg-[#efecff]">
+                        <span className="font-semibold">{item.companyName}</span>
+                        <span className="text-xs text-slate-600">{item.isFlagship ? "기업집단" : item.group.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>
+          <label className="relative flex h-11 min-w-0 items-center gap-3 rounded-xl border border-[#d5d9e7] px-3">
+            <span className="shrink-0 text-sm text-slate-600">기업집단</span>
+            <select className="h-full min-w-0 grow appearance-none truncate bg-transparent pr-6 text-base font-semibold md:text-sm"
+              value={selectedGroup?.id} onChange={event => chooseGroup(event.target.value)}>
+              {corporateGroups.map(group => <option value={group.id} key={group.id}>{group.name}</option>)}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-3 size-4 text-slate-600" />
+          </label>
         </div>
-
-        {/* Popular Fast Select Pills */}
-        <div className="mt-4 pt-4 border-t border-slate-100 flex items-center gap-1.5 flex-wrap text-xs">
-          <span className="font-bold text-slate-400 text-[11px] mr-1">
-            주요 기업 바로가기:
-          </span>
-          {[
-            { id: "GRP_SAMSUNG", name: "삼성전자" },
-            { id: "GRP_HYUNDAI_MOTOR", name: "현대자동차" },
-            { id: "GRP_SK", name: "SK하이닉스" },
-            { id: "GRP_LG", name: "LG화학" },
-            { id: "GRP_LS", name: "LS(LS전선·E1)" },
-            { id: "GRP_HANWHA", name: "한화(아워홈)" },
-            { id: "GRP_CJ", name: "CJ" },
-            { id: "GRP_SHINSEGAE", name: "신세계(이마트)" },
-            { id: "GRP_HANJIN", name: "대한항공" },
-            { id: "GRP_GS", name: "GS칼텍스" },
-            { id: "GRP_HD_HYUNDAI", name: "HD현대" },
-            { id: "GRP_MERITZ", name: "메리츠금융" },
-            { id: "GRP_SAMPYO", name: "삼표" },
-            { id: "GRP_DAESANG", name: "대상" },
-            { id: "GRP_YOUNGPOONG", name: "고려아연" },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setSelectedGroupId(item.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                selectedGroupId === item.id
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
+        <div role="group" aria-label="주요 기업 바로가기" className="mt-3 flex items-center gap-x-1 gap-y-0.5 overflow-x-auto border-t border-[#e3e6ef] pt-2 md:flex-wrap md:overflow-visible">
+          {quickGroups.filter(item => corporateGroups.some(g => g.id === item.id)).map(item => (
+            <button key={item.id} onClick={() => chooseGroup(item.id)} aria-pressed={selectedGroup?.id === item.id}
+              className="min-h-10 shrink-0 rounded-lg px-2.5 py-2 text-[13px] font-medium text-slate-600 hover:bg-[#f6f7fb] focus-visible:-outline-offset-2 aria-pressed:bg-[#efecff] aria-pressed:font-bold aria-pressed:text-[#5947db]">
               {item.name}
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Main Selected Group Profile & Matching Results */}
+      {selectedGroup && !matchedFamily && (
+        <p role="status" className="text-sm text-slate-600">{selectedGroup.name}의 가문은 아직 등록되지 않았습니다.</p>
+      )}
       {selectedGroup && matchedFamily && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Group & Family DNA Dossier */}
-          <div className="lg:col-span-1 space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                    대기업집단 프로필
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 mt-1">
-                    {selectedGroup.name}그룹
-                  </h3>
-                  <div className="text-xs text-indigo-700 font-bold mt-0.5">
-                    소속 가문: {matchedFamily.name}
-                  </div>
-                </div>
-                {selectedGroup.ftc_rank && (
-                  <div className="text-right">
-                    <span className="text-xs font-black bg-amber-100 text-amber-950 px-2 py-0.5 rounded">
-                      공정위 {selectedGroup.ftc_rank}위
-                    </span>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      자산 약 {selectedGroup.assets_trillion}조원
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Pan-Chaebol (범가문) Affiliation Banner */}
-              {selectedGroup.pan_family && (
-                <div className="bg-indigo-50/80 border border-indigo-200 p-3 rounded-xl text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-indigo-950 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
-                      모태 범가문: {selectedGroup.pan_family}
-                    </span>
-                    {selectedGroup.branch_origin && (
-                      <span className="text-[10px] bg-indigo-200/80 text-indigo-950 font-bold px-2 py-0.5 rounded-full">
-                        {selectedGroup.branch_origin}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-indigo-900/80 leading-relaxed pt-0.5">
-                    <strong>{selectedGroup.name}그룹</strong>은 <strong>{selectedGroup.pan_family}</strong>의 핵심 직계 그룹으로서, 구인회 LG 창업주의 동생들인 구태회·구평회·구두회 3형제가 2003년 전선·금속·에너지 부문을 분리하여 출범한 범LG가 직계 대기업 집단입니다.
-                  </p>
-                </div>
-              )}
-
-              {/* Group Attributes */}
-              <div className="space-y-2 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-bold">창업주:</span>
-                  <span className="font-black text-slate-800">
-                    {matchedFamily.founder} ({matchedFamily.founding_year}년)
-                  </span>
-                </div>
-                {selectedGroup.leader && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-bold">현재 총수/리더:</span>
-                    <span className="font-black text-indigo-900">
-                      {selectedGroup.leader}
-                    </span>
-                  </div>
-                )}
-                {selectedGroup.industry && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-bold">주력 업종:</span>
-                    <span className="font-medium text-slate-700">
-                      {selectedGroup.industry}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-bold">가문 본관/연고:</span>
-                  <span className="font-medium text-slate-700">
-                    {matchedFamily.origin_region}
-                  </span>
-                </div>
-              </div>
-
-              {/* Key Subsidiaries Tags */}
-              {selectedGroup.key_companies &&
-                selectedGroup.key_companies.length > 0 && (
-                  <div>
-                    <span className="text-[11px] font-black text-slate-700 block mb-1.5">
-                      주요 계열사 ({selectedGroup.key_companies.length}개):
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {selectedGroup.key_companies.map((c, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[11px] bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-medium border border-slate-200"
-                        >
-                          {c}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              {/* Action Buttons to Other Views */}
-              <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
-                <button
-                  onClick={() => onNavigateToFamily(matchedFamily.id)}
-                  className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <Users className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{matchedFamily.name} 상세 가계도 보기</span>
-                </button>
-                <button
-                  onClick={() => onNavigateToSpinoff(matchedFamily.id)}
-                  className="w-full py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-indigo-200"
-                >
-                  <GitBranch className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>범가문 계열 분가도 확인</span>
-                </button>
-              </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(19rem,1fr)_2.2fr]">
+          <aside className="min-w-0 rounded-2xl border border-[#e3e6ef] bg-white p-4 sm:p-5">
+            <div aria-live="polite" className="mb-4">
+              <h3 id="corporate-profile" tabIndex={-1} className="text-2xl font-bold tracking-tight">
+                {selectedGroup.name}{!selectedGroup.name.includes("그룹") && "그룹"}
+              </h3>
+              <p className="mt-1 text-sm font-semibold text-[#5947db]">{matchedFamily.name}</p>
             </div>
-          </div>
-
-          {/* Right Column (2 cols): Connected In-Law Chaebols & Joint Ventures */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Box 1: Connected In-Law Chaebol Groups (혼맥으로 연결된 기업군) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <HeartHandshake className="w-5 h-5 text-rose-600" />
-                  <h3 className="text-base font-black text-slate-900">
-                    혼맥(사돈)으로 연결된 상대 대기업군 ({connectedCorporateInLaws.length}건)
-                  </h3>
-                </div>
-                <span className="text-[11px] bg-rose-100 text-rose-900 px-2 py-0.5 rounded font-bold">
-                  실제 통혼 기준
-                </span>
+            <GroupAssets group={selectedGroup} />
+            {selectedGroup.pan_family && (
+              <p className="mt-3 text-sm text-slate-600">
+                분가 전 가문 · {selectedGroup.pan_family} {selectedGroup.branch_origin}
+              </p>
+            )}
+            <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm [&_dd]:text-right [&_dd]:font-medium [&_dt]:text-slate-600">
+            <dt>가문 창업주</dt>
+            <dd className="font-bold">{matchedFamily.founder}</dd>
+            {selectedGroup.founding_year > 0 && (
+              <><dt>기업 설립·분리 연도</dt><dd>{selectedGroup.founding_year}년</dd></>
+            )}
+            {selectedGroup.leader && (
+              <><dt>경영인</dt><dd>{selectedGroup.leader}</dd></>
+            )}
+            {selectedGroup.industry && (
+              <><dt>주력 업종</dt><dd>{selectedGroup.industry}</dd></>
+            )}
+            {matchedFamily.origin_region && (
+              <><dt>가문 연고지</dt><dd>{matchedFamily.origin_region}</dd></>
+            )}
+            </dl>
+            <div className="divide-y divide-[#e3e6ef] border-y border-[#e3e6ef] text-sm [&_summary]:cursor-pointer [&_summary]:py-3 [&_summary]:font-semibold">
+              {selectedGroup.key_companies?.length > 0 && (
+                <details>
+                  <summary>수록 계열사 {selectedGroup.key_companies.length}곳</summary>
+                  <p className="pb-3 leading-6 text-slate-600">{selectedGroup.key_companies.join(" · ")}</p>
+                </details>
+              )}
+              <details className="open:pb-3">
+                <summary>가문 참고 자료</summary>
+                <SourceList sourceIds={matchedFamily.source_ids} sources={sources} />
+              </details>
+            </div>
+            <div className="mt-4 grid gap-2">
+              <button onClick={() => onNavigateToFamily(matchedFamily.id)}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#5947db] px-3 py-2 text-sm font-semibold text-white hover:bg-[#4535b6]">
+                <Users aria-hidden className="size-4 shrink-0" />
+                {matchedFamily.name} 상세 가계도 보기
+              </button>
+              <LineageButton group={selectedGroup} onSelect={onNavigateToSpinoff} />
+              <button onClick={() => onNavigateToNetwork(matchedFamily.id)}
+                className="flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[#5947db] hover:bg-[#f6f7fb]">
+                <Network aria-hidden className="size-4" />
+                혼맥 지도에서 보기
+              </button>
+            </div>
+          </aside>
+          <div className="min-w-0 space-y-4">
+            <section className="rounded-2xl border border-[#e3e6ef] bg-white px-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[#e3e6ef] py-3">
+                <h3 aria-live="polite" className="text-lg font-bold tracking-tight">
+                  가문 간 혼인 기록 <span className="text-[#5947db]">{connectedCorporateInLaws.length}건</span>
+                </h3>
+                <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" checked={includePast} className="size-4 accent-[#5947db]"
+                    onChange={event => {
+                      const checked = event.target.checked;
+                      setIncludePast(checked);
+                      const url = currentPage();
+                      url.searchParams.set("showPast", checked ? "1" : "0");
+                      savePage(url);
+                    }} />
+                  과거 혼인 포함
+                </label>
               </div>
 
               {connectedCorporateInLaws.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-xs">
-                  등록된 타 재벌 통혼 데이터가 없습니다.
+                <div className="text-center py-8 text-slate-600 text-sm">
+                  {includePast ? "등록된 가문 간 혼인 기록이 없습니다." : "과거 혼인을 제외하면 표시할 기록이 없습니다."}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {connectedCorporateInLaws.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-xl border border-rose-100 bg-rose-50/50 hover:bg-rose-50 transition flex flex-col justify-between space-y-3"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-slate-900">
-                            {item.marriage.label}
-                          </span>
-                          <span className="text-[10px] bg-rose-200 text-rose-900 font-bold px-1.5 py-0.2 rounded">
-                            {item.partnerFamily.name}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          {item.marriage.desc}
-                        </p>
+                <ul className="divide-y divide-[#e3e6ef]">
+                  {connectedCorporateInLaws.map(({marriage, partnerFamily, partnerGroups}) => (
+                    <li key={marriage.id} className="py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <button onClick={() => onNavigateToFamily(partnerFamily.id)}
+                          aria-label={`${partnerFamily.name} 가계도 보기`}
+                          className="flex min-h-9 items-center gap-1.5 text-base font-bold text-[#5947db] hover:underline">
+                          {partnerFamily.name}
+                          <ArrowRight aria-hidden className="size-4" />
+                        </button>
+                        <span className="text-[13px] text-slate-600">
+                          {isPastMarriage(marriage) ? "과거 혼인" : "종료 기록 없음"}
+                          {marriage.start_year ? ` · ${marriage.start_year}년 혼인` : ""}
+                          {marriage.end_year ? ` · ${marriage.end_year}년 종료` : ""}
+                        </span>
                       </div>
-
-                      {/* Associated Groups for this In-law */}
-                      {item.partnerGroups.length > 0 && (
-                        <div className="pt-2 border-t border-rose-200/60 flex items-center justify-between">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] text-slate-500 font-bold">
-                              연결 그룹:
-                            </span>
-                            {item.partnerGroups.map((pg) => (
-                              <button
-                                key={pg.id}
-                                onClick={() => setSelectedGroupId(pg.id)}
-                                className="text-[10px] bg-white border border-rose-200 text-rose-800 hover:bg-rose-100 px-1.5 py-0.2 rounded font-black transition"
-                              >
-                                {pg.name} →
-                              </button>
-                            ))}
-                          </div>
-                          {item.marriage.start_year && (
-                            <span className="text-[10px] text-slate-400">
-                              {item.marriage.start_year}년
-                            </span>
-                          )}
+                      <h4 className="mt-1 text-[15px] font-semibold">{marriage.label}</h4>
+                      {marriage.desc && <p className="mt-1 text-sm leading-relaxed text-slate-600">{marriage.desc}</p>}
+                      <RelationSources relation={marriage} sources={sources} />
+                      {partnerGroups.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 text-[13px]">
+                          <span className="text-slate-600">연결 그룹</span>
+                          {partnerGroups.map(group => (
+                            <button key={group.id} onClick={() => chooseGroup(group.id)}
+                              className="min-h-9 font-semibold underline decoration-[#c3c5d5] underline-offset-4 hover:text-[#5947db]">
+                              {group.name}
+                            </button>
+                          ))}
                         </div>
                       )}
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </div>
-
-            {/* Box 2: DART-verified Shared Equity & Joint Ventures */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <Coins className="w-5 h-5 text-amber-600" />
-                  <h3 className="text-base font-black text-slate-900">
-                    지분 공유 및 합작 투자 파트너 ({groupJVs.length}건)
-                  </h3>
-                </div>
-                <span className="text-[11px] bg-amber-100 text-amber-950 px-2 py-0.5 rounded font-bold">
-                  DART 공시 검증
-                </span>
-              </div>
+            </section>
+            <section className="rounded-2xl border border-[#e3e6ef] bg-white px-4 sm:px-6">
+              <h3 className="border-b border-[#e3e6ef] py-4 text-lg font-bold tracking-tight">
+                지분 거래와 합작 투자 <span className="text-[#5947db]">{groupJVs.length}건</span>
+              </h3>
 
               {groupJVs.length === 0 ? (
-                <div className="text-center py-6 text-slate-400 text-xs">
-                  현재 등록된 주요 합작 투자/지분 동맹 내역이 없습니다.
+                <div className="text-center py-6 text-slate-600 text-sm">
+                  이 기업집단에 등록된 거래 기록이 없습니다.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="divide-y divide-[#e3e6ef] [&>p]:py-3">
+                  <p className="text-sm text-slate-600">거래 당시의 기록입니다. 현재 지분율과 다를 수 있습니다.</p>
                   {groupJVs.map((jv) => (
                     <div
                       key={jv.id}
-                      className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2"
+                      className="space-y-1.5 py-4 text-sm"
                     >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="text-xs font-black text-slate-900">
-                            {jv.venture_name}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            설립/계약 연도: {jv.established_year}년 · {jv.business_scope}
-                          </div>
-                        </div>
-                        <span className="text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded font-bold">
-                          {jv.venture_type}
-                        </span>
+                      <div className="text-[13px] text-slate-600">
+                        {jv.established_year}년 · {jv.type_label}
+                        {jv.status === "HISTORICAL" && " · 종료"}
                       </div>
-
-                      {/* Parties Ratio */}
-                      <div className="flex items-center gap-2 flex-wrap text-xs font-bold pt-1">
-                        {jv.parties.map((p: any, idx: number) => (
-                          <div
-                            key={idx}
-                            className="bg-white px-2.5 py-1 rounded-lg border border-amber-300 text-slate-800 flex items-center gap-1.5"
-                          >
-                            <span>{p.company}</span>
-                            <span className="text-amber-700 font-black">
-                              {p.stake_percent}%
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
-                        {jv.desc}
-                      </p>
+                      <h4 className="text-sm font-bold text-slate-900">{jv.joint_entity_name}</h4>
+                      <p className="text-sm text-slate-700">{jv.source_group_name} · {jv.target_group_name}</p>
+                      <p className="text-sm text-slate-700">{jv.equity_ratio}</p>
+                      <EquitySource url={jv.dart_url} />
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
           </div>
         </div>
       )}

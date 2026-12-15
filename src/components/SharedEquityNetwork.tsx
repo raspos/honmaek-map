@@ -1,19 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import cytoscape, { Core, EventObject } from "cytoscape";
-import {
-  Building2,
-  Share2,
-  ExternalLink,
-  ShieldCheck,
-  TrendingUp,
-  Coins,
-  ArrowRightLeft,
-  Factory,
-  Layers,
-  Search,
-  Filter,
-  Info,
-} from "lucide-react";
+import { ChevronRight, ExternalLink, Maximize2, Minus, Plus, Search } from "lucide-react";
 import sharedEquityData from "../data/shared_equity.json";
 import { CorporateGroup } from "../types";
 
@@ -36,6 +23,28 @@ export interface SharedEquityItem {
   description: string;
 }
 
+function receiptNumber(url: string) {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  const receipt = parsed?.searchParams.get("rcpNo");
+  return parsed?.origin === "https://dart.fss.or.kr" && receipt && /^\d{14}$/.test(receipt)
+    ? receipt : null;
+}
+
+export function EquitySource({ url }: { url: string }) {
+  const receipt = receiptNumber(url);
+  const release = url.startsWith("https://www.hanwha.co.kr/newsroom/");
+  return (
+    <div className="text-xs flex flex-wrap items-center gap-x-2">
+      <a href={receipt || release ? url : "https://dart.fss.or.kr/"} target="_blank" rel="noreferrer"
+        className="inline-flex items-center gap-1 py-2 font-bold min-h-10 text-[#5947db] underline underline-offset-2">
+        {receipt ? `DART 접수번호 ${receipt}` : release ? "한화 공식 보도자료" : "DART에서 검색"}
+        <ExternalLink className="size-3 shrink-0" aria-hidden />
+      </a>
+      {!receipt && !release && <span className="text-[#60657a]">개별 공시 미등록</span>}
+    </div>
+  );
+}
+
 interface SharedEquityNetworkProps {
   corporateGroups: CorporateGroup[];
 }
@@ -48,97 +57,68 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
 
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeItem, setActiveItem] = useState<SharedEquityItem | null>(
-    (sharedEquityData as SharedEquityItem[])[0] || null
-  );
+  const [activeId, setActiveId] = useState<string>();
+  const detailRef = useRef<HTMLDivElement>(null);
 
   const equityList = sharedEquityData as SharedEquityItem[];
 
   // Filtered Items
   const filteredItems = useMemo(() => {
-    return equityList.filter((item) => {
-      const matchType =
-        selectedType === "ALL" || item.type === selectedType;
-      const matchSearch =
-        !searchQuery.trim() ||
-        item.joint_entity_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.source_group_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.target_group_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.purpose.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchType && matchSearch;
-    });
+    const query = searchQuery.trim().toLowerCase();
+    return equityList.filter(item =>
+      (selectedType === "ALL" || item.type === selectedType) &&
+      [item.joint_entity_name, item.source_group_name, item.target_group_name, item.purpose]
+        .some(value => value.toLowerCase().includes(query))
+    );
   }, [selectedType, searchQuery, equityList]);
+
+  const activeItem = filteredItems.find(item => item.id === activeId) ?? filteredItems[0];
+
+  function showDetails(id: string) {
+    setActiveId(id);
+    const panel = detailRef.current;
+    if (panel) {
+      panel.scrollTop = 0;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "nearest" });
+    }
+  }
 
   // Cytoscape Interactive Graph Rendering
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !filteredItems.length) return;
 
-    // Collect involved group IDs
-    const involvedGroupIds = new Set<string>();
-    filteredItems.forEach((item) => {
-      involvedGroupIds.add(item.source_group_id);
-      involvedGroupIds.add(item.target_group_id);
+    // Some transactions involve businesses with no separate group profile.
+    const names = new Map<string, string>();
+    filteredItems.forEach(item => {
+      names.set(item.source_group_id, item.source_group_name);
+      names.set(item.target_group_id, item.target_group_name);
     });
-
-    const elements: any[] = [];
-
-    // Group Nodes
-    corporateGroups.forEach((grp) => {
-      if (involvedGroupIds.has(grp.id)) {
-        elements.push({
-          data: {
-            id: grp.id,
-            label: grp.name,
-            sub: grp.assets_trillion ? `${grp.assets_trillion}조원` : "",
-            color: "#0f766e", // emerald-teal
-            size: Math.min(85, Math.max(55, (grp.assets_trillion || 10) * 0.12 + 50)),
-          },
-        });
-      }
-    });
-
-    // Handle extra groups not in corporate_groups.json (e.g. NAVER, KT)
-    const extraGroups: { [id: string]: { name: string; color: string } } = {
-      GRP_NAVER: { name: "네이버 (NAVER)", color: "#059669" },
-      GRP_KT: { name: "KT", color: "#0284c7" },
-    };
-
-    Object.entries(extraGroups).forEach(([gid, ginfo]) => {
-      if (involvedGroupIds.has(gid)) {
-        elements.push({
-          data: {
-            id: gid,
-            label: ginfo.name,
-            sub: "플랫폼/통신",
-            color: ginfo.color,
-            size: 60,
-          },
-        });
-      }
+    const elements: cytoscape.ElementDefinition[] = [];
+    names.forEach((name, id) => {
+      const group = corporateGroups.find(candidate => candidate.id === id);
+      elements.push({ data: {
+        id, label: group?.name || name, color: "#191d34", size: 78,
+      }});
     });
 
     // Edges
     filteredItems.forEach((item) => {
-      const isSwap = item.type === "SHARE_SWAP";
       const isJV = item.type === "JOINT_VENTURE";
       elements.push({
         data: {
           id: item.id,
           source: item.source_group_id,
           target: item.target_group_id,
-          label: `${item.joint_entity_name} (${item.equity_ratio.split(":")[0]?.trim() || ""})`,
+          label: item.type_label,
           edgeType: item.type,
-          color: isJV ? "#059669" : isSwap ? "#7c3aed" : "#d97706",
+          color: "#a7acc0",
           width: isJV ? 4 : 3,
           style: item.status === "HISTORICAL" ? "dashed" : "solid",
           rawItem: item,
         },
       });
     });
-
-    if (cyRef.current) {
-      cyRef.current.destroy();
-    }
 
     const cy = cytoscape({
       container: containerRef.current,
@@ -153,7 +133,7 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
             "text-wrap": "wrap",
             "text-max-width": "90px",
             color: "#ffffff",
-            "font-size": "11px",
+            "font-size": "13px",
             "font-weight": 700,
             "background-color": "data(color)",
             width: "data(size)",
@@ -172,9 +152,9 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
             "line-style": "data(style)" as any,
             "curve-style": "bezier",
             label: "data(label)",
-            "font-size": "10px",
+            "font-size": "12px",
             "font-weight": 600,
-            color: "#0f172a",
+            color: "#191d34",
             "text-background-color": "#ffffff",
             "text-background-opacity": 0.9,
             "text-background-padding": "3px",
@@ -185,11 +165,15 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
           } as any,
         },
         {
-          selector: ":selected",
+          selector: "node.selected",
+          style: { "background-color": "#5947db", "text-outline-color": "#5947db" },
+        },
+        {
+          selector: "edge.selected",
           style: {
-            "border-color": "#f59e0b",
-            "border-width": 4,
-            "line-color": "#f59e0b",
+            "line-color": "#5947db",
+            "text-border-color": "#5947db",
+            color: "#5947db",
             width: 5,
           },
         },
@@ -210,7 +194,7 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
       const edge = evt.target;
       const raw = edge.data("rawItem");
       if (raw) {
-        setActiveItem(raw);
+        showDetails(raw.id);
       }
     });
 
@@ -221,329 +205,163 @@ export const SharedEquityNetwork: React.FC<SharedEquityNetworkProps> = ({
         (it) => it.source_group_id === nid || it.target_group_id === nid
       );
       if (connected) {
-        setActiveItem(connected);
+        showDetails(connected.id);
       }
     });
 
     cyRef.current = cy;
-
+    const resize = new ResizeObserver(() => {
+      if (!cy.destroyed()) {
+        cy.resize();
+        cy.fit(undefined, 32);
+      }
+    });
+    resize.observe(containerRef.current);
     return () => {
+      resize.disconnect();
+      cyRef.current = null;
       cy.destroy();
     };
   }, [filteredItems, corporateGroups]);
 
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || !activeItem) return;
+    cy.elements().removeClass("selected");
+    const edge = cy.getElementById(activeItem.id);
+    edge.addClass("selected");
+    edge.connectedNodes().addClass("selected");
+  }, [activeItem, filteredItems, corporateGroups]);
+
+  function zoomBy(factor: number) {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.zoom({
+      level: cy.zoom() * factor,
+      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+    });
+  }
+
+  const types = [
+    ["ALL", `전체 보기 (${equityList.length})`],
+    ["JOINT_VENTURE", "합작법인"],
+    ["SHARE_SWAP", "자사주 맞교환"],
+    ["EQUITY_STAKE", "지분 출자"],
+  ];
+  const listRef = useRef<HTMLHeadingElement>(null);
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-teal-950 via-slate-900 to-emerald-950 text-white rounded-2xl p-6 md:p-8 shadow-xl border border-teal-800/40">
-        <div className="max-w-4xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-full text-xs font-bold tracking-wider">
-            <Coins className="w-3.5 h-3.5" />
-            DART 공시 기반 실질 지분공유 & 합작투자(JV) 네트워크
-          </div>
-          <h2 className="text-2xl md:text-3xl font-black tracking-tight">
-            대한민국 대기업집단 간 지분공유 및 전략적 합작 사업망
-          </h2>
-          <p className="text-sm md:text-base text-slate-300 leading-relaxed">
-            모호한 업무협약(MOU)을 배제하고, 금융감독원 전자공시시스템(DART)에 공시된{" "}
-            <strong>50:50 공동출자 합작법인(JV), 수천억원대 자사주 맞교환(Share Swap), 전략적 지분출자</strong> 등
-            재벌 그룹들이 수천억~수조원의 자본 지분을 직접 섞어 운명공동체를 형성한 실질적 사업 동맹을 전수 분석합니다.
-          </p>
+    <section aria-label="기업 간 지분 거래와 합작 투자" className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-bold tracking-tight">기업 간 지분 거래와 합작 투자</h3>
+        <p className="text-[13px] font-medium text-[#555a70]">
+          수록 {equityList.length}건 · 공시 접수번호 등록 {equityList.filter(item => receiptNumber(item.dart_url)).length}건
+        </p>
+      </div>
+      <p className="mt-1 text-sm leading-relaxed text-[#60657a]">
+        거래 당시 지분율과 투자 규모를 표시합니다. 이후 지분 변동이나 사업 종료로 현재 상황과 다를 수 있습니다.
+      </p>
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3">
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <div className="text-[11px] text-slate-400 font-bold">검증된 지분 공유 건수</div>
-              <div className="text-xl font-black text-emerald-400 mt-0.5">{equityList.length}건</div>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <div className="text-[11px] text-slate-400 font-bold">총 투입 자본 규모</div>
-              <div className="text-xl font-black text-amber-400 mt-0.5">17조 8,000억원+</div>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <div className="text-[11px] text-slate-400 font-bold">대표 50:50 합작사</div>
-              <div className="text-sm font-black text-white mt-1">보령LNG·HLI그린·조지아JV</div>
-            </div>
-            <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-              <div className="text-[11px] text-slate-400 font-bold">지분 검증 출처</div>
-              <div className="text-sm font-black text-emerald-300 mt-1">DART 100% 공시</div>
-            </div>
-          </div>
+      <div className="my-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-[#f6f7fb] p-1 sm:flex sm:w-auto" role="group" aria-label="거래 유형">
+          {types.map(([type, label]) => (
+            <button key={type} onClick={() => setSelectedType(type)} aria-pressed={selectedType === type}
+              className="min-h-10 rounded-lg px-3 text-[13px] font-semibold text-[#555a70] hover:text-[#5947db] aria-pressed:bg-white aria-pressed:text-[#5947db] aria-pressed:shadow-sm sm:text-sm">
+              {label}
+            </button>
+          ))}
         </div>
+        <label className="relative w-full sm:w-72">
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#60657a]" aria-hidden="true" />
+          <input type="search" aria-label="합작사, 그룹명, 사업 목적 검색" placeholder="합작사·그룹명·사업 목적"
+            value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+            className="min-h-11 w-full rounded-xl border border-[#d5d8e4] bg-white py-2 pr-3 pl-9 text-base placeholder:text-[#60657a] sm:text-sm" />
+        </label>
       </div>
 
-      {/* Controller: Filter by Type & Search Bar */}
-      <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        {/* Type Selector */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-          <span className="text-slate-500 mr-1 flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5" />
-            유형 필터:
-          </span>
-          <button
-            onClick={() => setSelectedType("ALL")}
-            className={`px-3 py-1.5 rounded-lg transition ${
-              selectedType === "ALL"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            전체 보기 ({equityList.length})
-          </button>
-          <button
-            onClick={() => setSelectedType("JOINT_VENTURE")}
-            className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${
-              selectedType === "JOINT_VENTURE"
-                ? "bg-emerald-700 text-white shadow-sm"
-                : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            공동출자 합작법인 (JV)
-          </button>
-          <button
-            onClick={() => setSelectedType("SHARE_SWAP")}
-            className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${
-              selectedType === "SHARE_SWAP"
-                ? "bg-purple-700 text-white shadow-sm"
-                : "bg-purple-50 text-purple-800 hover:bg-purple-100 border border-purple-200"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-purple-400"></span>
-            상호 자사주 맞교환 (Share Swap)
-          </button>
-          <button
-            onClick={() => setSelectedType("EQUITY_STAKE")}
-            className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${
-              selectedType === "EQUITY_STAKE"
-                ? "bg-amber-700 text-white shadow-sm"
-                : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-            전략적 지분 출자
-          </button>
+      {!activeItem ? (
+        <div role="status" className="rounded-xl bg-[#f6f7fb] p-5 text-center text-sm">
+          일치하는 거래 기록이 없습니다.
+          <button onClick={() => { setSearchQuery(""); setSelectedType("ALL"); }}
+            className="mx-auto block min-h-11 font-semibold text-[#5947db] hover:underline">검색 및 필터 초기화</button>
         </div>
-
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="합작사, 그룹명, 사업 목적 검색..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white transition"
-          />
-        </div>
-      </div>
-
-      {/* Main Graph & Detail Split Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Cytoscape Network Visualizer (2 Cols) */}
-        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-[650px] relative">
-          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Share2 className="w-4 h-4 text-emerald-600" />
-              <span className="text-xs font-bold text-slate-800">
-                지분 공유 관계망 인터랙티브 그래프
-              </span>
+      ) : (
+        <>
+          <div className="grid min-w-0 grid-cols-1 border-y border-[#e3e6ef] lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
+            <div className="flex min-w-0 flex-col py-3 lg:border-r lg:border-[#e3e6ef] lg:pr-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 role="status" className="text-sm font-bold">거래 관계망 {filteredItems.length}건</h4>
+                <div role="group" aria-label="관계망 크기 조절"
+                  className="flex divide-x divide-[#e3e6ef] rounded-xl border border-[#e3e6ef] [&_button]:grid [&_button]:size-11 [&_button]:place-items-center [&_button:hover]:text-[#5947db]">
+                  <button aria-label="거래 관계망 축소" title="축소" onClick={() => zoomBy(0.8)}><Minus className="size-4" /></button>
+                  <button aria-label="거래 관계망 확대" title="확대" onClick={() => zoomBy(1.25)}><Plus className="size-4" /></button>
+                  <button aria-label="거래 관계망 전체 보기" title="전체 보기" onClick={() => cyRef.current?.fit(undefined, 32)}><Maximize2 className="size-4" /></button>
+                </div>
+              </div>
+              <div ref={containerRef} aria-hidden="true" className="relative my-2 h-[280px] w-full rounded-xl bg-[#f6f7fb] sm:h-[400px] lg:h-[430px]" />
+              <p className="text-[13px] leading-relaxed text-[#60657a]">
+                보라색은 선택한 거래, 점선은 종료된 거래입니다. 연결선을 누르거나
+                <button className="mx-1 min-h-10 font-semibold text-[#5947db] underline underline-offset-2"
+                  onClick={() => { listRef.current?.focus({ preventScroll: true }); listRef.current?.scrollIntoView({ block: "start" }); }}>
+                  거래 목록
+                </button>
+                에서 선택하세요.
+              </p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-slate-500">
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                합작투자(JV)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
-                자사주 스왑
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block"></span>
-                지분 출자
-              </span>
-            </div>
-          </div>
 
-          {/* Cytoscape Canvas */}
-          <div ref={containerRef} className="flex-1 w-full h-full bg-slate-50/50" />
-
-          {/* Canvas Bottom Instruction Pill */}
-          <div className="absolute bottom-3 left-4 bg-white/90 backdrop-blur px-3 py-1 rounded-full border border-slate-200 text-[11px] text-slate-600 shadow-sm flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-emerald-600" />
-            초록색/보라색 연결선을 클릭하면 해당 합작투자의 DART 공시 및 지분 상세가 표시됩니다.
-          </div>
-        </div>
-
-        {/* Right: Selected Equity Detail Inspector (1 Col) */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between h-[650px] overflow-y-auto">
-          {activeItem ? (
-            <div className="space-y-4">
-              <div>
-                <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
-                    activeItem.type === "JOINT_VENTURE"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : activeItem.type === "SHARE_SWAP"
-                      ? "bg-purple-100 text-purple-800"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {activeItem.type_label}
-                </span>
-                <h3 className="text-xl font-black text-slate-900 mt-1.5">
-                  {activeItem.joint_entity_name}
-                </h3>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  체결/설립: {activeItem.established_year}년 · 상태:{" "}
-                  <strong
-                    className={
-                      activeItem.status === "ACTIVE"
-                        ? "text-emerald-600"
-                        : "text-slate-400"
-                    }
-                  >
-                    {activeItem.status === "ACTIVE" ? "현재 가동/유지" : "과거 합작 (인수전환)"}
-                  </strong>
-                </div>
-              </div>
-
-              {/* Parties & Ownership Structure */}
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <ArrowRightLeft className="w-4 h-4 text-emerald-600" />
-                  지분 공유 주체 및 지분율
-                </div>
-                <div className="text-sm font-black text-slate-900 bg-white p-2.5 rounded-lg border border-slate-200">
-                  {activeItem.equity_ratio}
-                </div>
-                <div className="flex justify-between text-xs text-slate-600 pt-1">
-                  <span>투자 규모:</span>
-                  <span className="font-bold text-slate-900">{activeItem.investment_amount}</span>
-                </div>
-              </div>
-
-              {/* Purpose & Key Assets */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">전략적 설립 목적</div>
-                <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
-                  {activeItem.purpose}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">핵심 자산 및 설비</div>
-                <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                  {activeItem.key_assets}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">상세 팩트 및 시너지 분석</div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {activeItem.description}
-                </p>
-              </div>
-
-              {/* DART Filing Link */}
-              <div className="pt-2">
-                <a
-                  href={activeItem.dart_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow transition"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>DART 전자공시시스템 원문 보고서 확인</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center h-full text-slate-400 text-xs">
-              <Share2 className="w-8 h-8 mb-2 stroke-1" />
-              왼쪽 네트워크에서 관계선이나 노드를 선택하세요.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ALL EQUITY ALLIANCES CARDS CATALOG */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-black text-slate-900">
-              전체 지분공유 및 합작투자 프로젝트 목록 ({filteredItems.length}건)
-            </h3>
-            <p className="text-xs text-slate-500">
-              카드를 클릭하면 상단 인터랙티브 뷰와 DART 공시 상세가 갱신됩니다.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredItems.map((item) => {
-            const isSelected = activeItem?.id === item.id;
-            return (
-              <div
-                key={item.id}
-                onClick={() => setActiveItem(item)}
-                className={`p-5 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? "bg-emerald-50/50 border-emerald-500 shadow-md ring-1 ring-emerald-500"
-                    : "bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm"
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className={`text-[10px] font-black px-2 py-0.5 rounded ${
-                        item.type === "JOINT_VENTURE"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : item.type === "SHARE_SWAP"
-                          ? "bg-purple-100 text-purple-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {item.type_label}
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-400">
-                      {item.established_year}년
-                    </span>
+            <section id="equity-detail" aria-labelledby="equity-name" ref={detailRef} tabIndex={-1} aria-live="polite"
+              className="min-w-0 scroll-mt-44 border-t border-[#e3e6ef] py-5 lg:border-t-0 lg:pl-6">
+              <p className="text-[13px] font-semibold text-[#5947db]">
+                {activeItem.established_year}년 · {activeItem.type_label}
+                {activeItem.status === "HISTORICAL" && " · 종료"}
+              </p>
+              <h4 id="equity-name" className="mt-1 text-xl font-bold tracking-tight">{activeItem.joint_entity_name}</h4>
+              <p className="mt-1 text-sm text-[#555a70]">{activeItem.source_group_name} · {activeItem.target_group_name}</p>
+              <dl className="my-4 divide-y divide-[#e3e6ef] border-y border-[#e3e6ef] text-sm leading-relaxed">
+                {[
+                  ["지분율", activeItem.equity_ratio],
+                  ["투자 규모", activeItem.investment_amount],
+                  ["사업 목적", activeItem.purpose],
+                  ["핵심 자산", activeItem.key_assets],
+                ].map(([name, value]) => (
+                  <div key={name} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 py-3">
+                    <dt className="text-[#60657a]">{name}</dt>
+                    <dd className="font-medium">{value}</dd>
                   </div>
+                ))}
+              </dl>
+              <EquitySource url={activeItem.dart_url} />
+            </section>
+          </div>
 
-                  <div>
-                    <h4 className="text-base font-black text-slate-900 leading-snug">
-                      {item.joint_entity_name}
-                    </h4>
-                    <div className="text-xs font-semibold text-emerald-800 mt-1">
-                      {item.equity_ratio}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-600 line-clamp-2">
-                    {item.purpose}
-                  </p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-500 font-medium">{item.investment_amount}</span>
-                  <a
-                    href={item.dart_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-emerald-700 hover:text-emerald-900 font-bold inline-flex items-center gap-1"
-                  >
-                    <span>DART 공시</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+          <h4 ref={listRef} tabIndex={-1} className="mt-5 scroll-mt-44 text-base font-bold">거래 목록 ({filteredItems.length}건)</h4>
+          <p className="mt-1 mb-3 text-[13px] text-[#60657a]">항목을 선택하면 상세 정보로 이동합니다. 개별 공시가 없는 거래는 근거를 확인하고 있습니다.</p>
+          <ul className="divide-y divide-[#e3e6ef] border-t border-[#e3e6ef]">
+            {filteredItems.map(item => {
+              const isSelected = activeItem.id === item.id;
+              return (
+                <li key={item.id}
+                  className={`grid min-w-0 items-center gap-x-3 px-3 py-2 lg:grid-cols-[minmax(0,1fr)_14rem] ${isSelected ? "bg-[#f6f7fb]" : ""}`}>
+                  <button type="button" aria-pressed={isSelected} aria-controls="equity-detail"
+                    aria-label={item.joint_entity_name} onClick={() => showDetails(item.id)}
+                    className="group grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-left sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(6rem,10rem)_auto]">
+                    <span className="text-[13px] leading-relaxed text-[#60657a]">
+                      {item.established_year}년 <span className="sm:block">{item.type_label}</span>
+                    </span>
+                    <span className="col-start-1 sm:col-start-2">
+                      <strong className="text-sm font-bold group-hover:underline group-aria-pressed:text-[#5947db]">{item.joint_entity_name}</strong>
+                      <span className="mt-0.5 block text-[13px] text-[#60657a]">{item.equity_ratio}</span>
+                    </span>
+                    <span className="col-start-1 text-[13px] font-semibold sm:col-start-3 sm:text-right">{item.investment_amount}</span>
+                    <ChevronRight aria-hidden="true" className="col-start-2 row-span-3 row-start-1 size-4 text-[#60657a] group-aria-pressed:text-[#5947db] sm:col-start-4 sm:row-span-1" />
+                  </button>
+                  <EquitySource url={item.dart_url} />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
   );
 };

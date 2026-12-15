@@ -1,0 +1,78 @@
+[
+  {
+    "reason": "기존 혼인 기록은 보도와 상충해 재검토가 필요합니다. 확인 전에는 공개하지 않습니다.",
+    "evidence": [
+      "https://www.seoul.co.kr/news/plan/pr2005/2005/08/08/20050808014002",
+      "https://www.hankyung.com/article/2017061611631"
+    ],
+    "relation": {
+      "id": "M_DS_SIS",
+      "from_id": "P_PARK_JI_WON",
+      "to_id": "P_LEE_HYE_WON_DS",
+      "type": "MARRIAGE",
+      "label": "혼인 (두산 박지원 회장 - 송인상 재무장관 외손녀 이혜원)",
+      "start_year": 1990,
+      "end_year": null,
+      "status": "REVIEW",
+      "is_inter_family": true,
+      "fam_from": "FAM_DOOSAN",
+      "fam_to": "FAM_SONG_INSANG",
+      "desc": "박지원 두산에너빌리티 회장과 이봉서 전 상공장관 딸(송인상 외손녀) 이혜원의 혼인.",
+      "source_ids": [
+        "SRC_NAMU_MASTER"
+      ]
+    },
+    "person": {
+      "id": "P_LEE_HYE_WON_DS",
+      "name": "이혜원",
+      "family_id": "FAM_SONG_INSANG",
+      "birth": 1968,
+      "death": null,
+      "gen": 3,
+      "role": "박지원 회장 부인 (이봉서 상공장관 딸, 송인상 외손녀)",
+      "company": "-",
+      "active": true
+    }
+  },
+  {
+    "reason": "배우자와 가문 오류가 있어 구은희와의 혼인으로 수정했습니다. 종전 연결은 공개 대상에서 제외했습니다.",
+    "evidence": [
+      "https://www.etoday.co.kr/news/view/644631",
+      "https://v.daum.net/v/20181228090103696?s=print_news"
+    ],
+    "relation": {
+      "id": "M_HYUNDAI_DONGA_ILBO",
+      "from_id": "P_JUNG_IL_SUN",
+      "to_id": "P_KIM_SUN_HEE_DONGA",
+      "type": "MARRIAGE",
+      "label": "혼인 (현대비앤지스틸 정일선 - 동아일보 김선희)",
+      "start_year": 1996,
+      "end_year": null,
+      "status": "REVIEW",
+      "is_inter_family": true,
+      "fam_from": "FAM_HYUNDAI",
+      "fam_to": "FAM_DONGA_ILBO",
+      "desc": "정몽우 현대알루미늄 회장 장남 정일선 현대비앤지스틸 사장과 인촌 김성수 손녀 김선희의 혼인.",
+      "source_ids": [
+        "SRC_NAMU_HYU_FN_97"
+      ]
+    },
+    "person": {
+      "id": "P_KIM_SUN_HEE_DONGA",
+      "name": "김선희",
+      "family_id": "FAM_DONGA_ILBO",
+      "generation": 3,
+      "birth_year": 1974,
+      "death_year": null,
+      "main_title": "인촌 김성수 손녀 (김상겸 고려대 명예교수 딸)",
+      "company": "동아일보가",
+      "bio": "인촌 김성수의 막내아들 김상겸 교수의 딸로 정일선 현대비앤지스틸 사장의 부인.",
+      "is_founder": false,
+      "role": "일가",
+      "gen": 3,
+      "birth": 1974,
+      "death": null,
+      "active": true
+    }
+  }
+]

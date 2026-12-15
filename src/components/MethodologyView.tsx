@@ -1,248 +1,139 @@
-import React, { useState } from "react";
-import { ShieldCheck, Database, Scale, HelpCircle, FileText, Send, Check } from "lucide-react";
-import { Source } from "../types";
+import { useState } from "react";
+import { ChevronDown, ExternalLink, Search } from "lucide-react";
+import type { Source } from "../types";
+import { FTC_URL, UPDATED, isDirectSource, type Summary } from "../relations";
 
-interface MethodologyViewProps {
-  sources: Source[];
-}
-
-export const MethodologyView: React.FC<MethodologyViewProps> = ({ sources }) => {
-  const [reportSuccess, setReportSuccess] = useState(false);
-  const [formData, setFormData] = useState({
-    targetName: "",
-    relationType: "혼맥(결혼/이혼)",
-    content: "",
-    sourceUrl: "",
-    email: "",
+function SourceDirectory({ primary }: { primary: Source[] }) {
+  const [query, setQuery] = useState("");
+  const [publisher, setPublisher] = useState("");
+  const publishers = [...new Set(primary.map(s => s.publisher).filter(Boolean))]
+    .sort((a, b) => (a ?? "").localeCompare(b ?? "", "ko"));
+  const words = query.trim().toLowerCase().split(/\s+/);
+  const results = primary.filter(source => {
+    if (publisher && source.publisher !== publisher) return false;
+    const text = [source.publisher, source.title, source.date].join(" ").toLowerCase();
+    return words.every(word => text.includes(word));
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setReportSuccess(true);
-    setTimeout(() => {
-      setReportSuccess(false);
-      setFormData({
-        targetName: "",
-        relationType: "혼맥(결혼/이혼)",
-        content: "",
-        sourceUrl: "",
-        email: "",
-      });
-    }, 4000);
-  };
-
   return (
-    <div className="bg-white rounded-xl shadow border border-slate-200 p-6 space-y-8">
-      {/* Title */}
-      <div>
-        <span className="text-xs font-bold text-teal-600 uppercase tracking-wider bg-teal-50 px-2 py-0.5 rounded">
-          데이터 거버넌스 및 저널리즘 윤리 기준
-        </span>
-        <h2 className="text-xl font-black text-slate-900 mt-1">
-          데이터 수집·검증 방법론 및 출처 공개
-        </h2>
-        <p className="text-xs text-slate-600 mt-1">
-          「혼맥의 지도」는 임의의 추측이나 미검증 루머를 배제하고, 공적 공시 및 독립 교차검증된 사실만을 기록합니다.
-        </p>
+    <details className="group mt-4 border-t border-[#e3e6ef]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 pt-4 font-semibold text-[#5947db] [&::-webkit-details-marker]:hidden">
+        직접 연결한 원문 {primary.length}건 보기
+        <ChevronDown className="size-5 shrink-0 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_11rem]">
+        <label className="relative min-w-0">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-[#656b82]" aria-hidden />
+          <input
+            type="search"
+            aria-label="원문 제목, 발행처 또는 날짜 검색"
+            placeholder="제목·발행처·날짜 검색"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            className="h-11 w-full rounded-xl border border-[#e3e6ef] bg-white pl-10 pr-3 text-base text-[#191d34] placeholder:text-[#656b82] focus:border-[#5947db] focus:outline-none focus:ring-2 focus:ring-[#5947db]/15"
+          />
+        </label>
+        <select
+          aria-label="발행처 선택"
+          value={publisher}
+          onChange={event => setPublisher(event.target.value)}
+          className="h-11 w-full min-w-0 rounded-xl border border-[#e3e6ef] bg-white px-3 text-base text-[#191d34] sm:text-sm"
+        >
+          <option value="">모든 발행처</option>
+          {publishers.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
       </div>
-
-      {/* 5-Level Verification Pipeline */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>5단계 데이터 검증 생애주기 (Data Lifecycle)</span>
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <span className="font-bold text-slate-600 block mb-1">1. SEED</span>
-            <p className="text-slate-500 text-[11px] leading-relaxed">
-              나무위키 기업 가문 틀 및 아티클에서 후보 가문과 인물 관계 발굴
-            </p>
-          </div>
-          <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
-            <span className="font-bold text-amber-700 block mb-1">2. REVIEW</span>
-            <p className="text-amber-800 text-[11px] leading-relaxed">
-              DART 공시, 공정위 보고서 등 1차 공적 기록 대조 및 팩트체크 착수
-            </p>
-          </div>
-          <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-300">
-            <span className="font-bold text-emerald-700 block mb-1">3. VERIFIED</span>
-            <p className="text-emerald-800 text-[11px] leading-relaxed">
-              독립된 2개 이상의 공적/언론 출처로 검증 확정 (대시보드 공개 기준)
-            </p>
-          </div>
-          <div className="p-3 bg-rose-50 rounded-lg border border-rose-200">
-            <span className="font-bold text-rose-700 block mb-1">4. DISPUTED</span>
-            <p className="text-rose-800 text-[11px] leading-relaxed">
-              자료 간 내용 불일치 또는 법적 분쟁 시 공개 보류 및 관리자 재검토
-            </p>
-          </div>
-          <div className="p-3 bg-slate-100 rounded-lg border border-slate-300">
-            <span className="font-bold text-slate-500 block mb-1">5. REJECTED</span>
-            <p className="text-slate-400 text-[11px] leading-relaxed">
-              단순 루머, 오기, 사생활 침해 소지 데이터 영구 폐기
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Hierarchy of Sources */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-          <Database className="w-4 h-4 text-indigo-600" />
-          <span>자료 출처 우선순위 (Source Hierarchy)</span>
-        </h3>
-
-        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">
-              1
-            </span>
-            <strong className="text-slate-800">금융감독원 전자공시시스템(DART):</strong>
-            <span className="text-slate-600">사업보고서, 최대주주 및 특수관계인 현황, 타법인 출자, 주요 계약 체결 공시</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">
-              2
-            </span>
-            <strong className="text-slate-800">공정거래위원회 기업집단포털:</strong>
-            <span className="text-slate-600">대규모기업집단 지정결과, 계열회사 변동, 친족독립경영(계열분리) 인정 현황</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">
-              3
-            </span>
-            <strong className="text-slate-800">기업 공식 보도자료 및 법원 확정 판결문:</strong>
-            <span className="text-slate-600">경영권 승계, 주주총회 결의, 재산분할 및 혼인관계 법적 확정 사실</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">
-              4
-            </span>
-            <strong className="text-slate-800">주요 경제지 및 제도권 언론 보도:</strong>
-            <span className="text-slate-600">매일경제, 한국경제, 조선일보, 연합뉴스 등 정론 매체의 탐사보도 팩트</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Definitions of Relation Types */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-          <Scale className="w-4 h-4 text-amber-600" />
-          <span>핵심 관계 유형 정의 원칙</span>
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 bg-white rounded-lg border border-slate-200">
-            <strong className="text-rose-600 block mb-1">혼맥 관계 (TYPE B)의 엄격한 정의:</strong>
-            <p className="text-slate-600 leading-relaxed text-[11px]">
-              실제 법적 혼인 또는 공인된 부부 관계를 통해서만 계산합니다. 같은 뿌리에서 분가했거나 단순한 사업 파트너라는 이유로
-              혼맥 관계로 간주하지 않으며, 이혼·사별 등 과거 혼인은 현재 혼인과 명확히 분리하여 점선으로 표시합니다.
-            </p>
-          </div>
-          <div className="p-3 bg-white rounded-lg border border-slate-200">
-            <strong className="text-emerald-600 block mb-1">사업 관계 (TYPE E)의 엄격한 정의:</strong>
-            <p className="text-slate-600 leading-relaxed text-[11px]">
-              혼맥이 존재한다는 정황만으로 사업상 특혜나 거래 관계를 추정하지 않습니다. 실제 공시된 수주 계약, 합작법인(JV) 설립,
-              M&A 및 지분 매각 등 객관적 증거가 확인된 경우에만 연결선으로 수록합니다.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Relationship Correction Request Form */}
-      <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 space-y-4">
-        <div className="flex items-center gap-2">
-          <FileText className="w-5 h-5 text-slate-800" />
-          <h3 className="text-sm font-bold text-slate-900">독자 및 연구자 관계 정정 요청 접수</h3>
-        </div>
-        <p className="text-xs text-slate-600">
-          잘못 기재된 정보나 최근 발생한 혼인·계열분리·지분 변동 공시 자료가 있다면 근거 출처와 함께 정정을 요청해주세요.
-          편집 검증팀에서 독립적인 사실 확인 후 데이터베이스에 반영합니다.
-        </p>
-
-        {reportSuccess ? (
-          <div className="p-4 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-lg flex items-center gap-2 border border-emerald-300">
-            <Check className="w-4 h-4" />
-            <span>정정 요청이 성공적으로 접수되었습니다. 검증 후 반영 결과를 알려드립니다.</span>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">대상 인물 / 기업 / 가문명</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="예: 현대자동차, 정의선 회장"
-                  value={formData.targetName}
-                  onChange={(e) => setFormData({ ...formData, targetName: e.target.value })}
-                  className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">관계 유형</label>
-                <select
-                  value={formData.relationType}
-                  onChange={(e) => setFormData({ ...formData, relationType: e.target.value })}
-                  className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-slate-800"
-                >
-                  <option>혼맥(결혼/이혼)</option>
-                  <option>혈연(부모자녀/형제)</option>
-                  <option>기업 계열분리</option>
-                  <option>사업 거래 / 합작투자</option>
-                  <option>기타 직책/프로필 정정</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">정정 요청 상세 내용</label>
-              <textarea
-                required
-                rows={3}
-                placeholder="사실과 다른 부분과 정확한 사실 관계를 기술해주세요."
-                value={formData.content}
-                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-slate-800"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">증빙 근거 URL (DART 공시 / 기사 링크)</label>
-                <input
-                  type="url"
-                  required
-                  placeholder="https://dart.fss.or.kr/..."
-                  value={formData.sourceUrl}
-                  onChange={(e) => setFormData({ ...formData, sourceUrl: e.target.value })}
-                  className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">회신받을 이메일 주소 (선택)</label>
-                <input
-                  type="email"
-                  placeholder="analyst@example.com"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-none focus:border-slate-800"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg shadow transition flex items-center gap-1.5"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>정정 검토 요청서 제출</span>
-            </button>
-          </form>
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <p role="status" className="text-[#555c74]">원문 {results.length}건</p>
+        {(query || publisher) && (
+          <button
+            onClick={() => { setQuery(""); setPublisher(""); }}
+            className="py-2 font-semibold text-[#5947db]"
+          >
+            검색 초기화
+          </button>
         )}
       </div>
-    </div>
+      {results.length ? (
+        <ul aria-label="원문 목록" className="max-h-[min(60vh,32rem)] divide-y divide-[#e3e6ef] overflow-y-auto border-t border-[#e3e6ef]">
+          {results.map(s => (
+            <li key={s.id}>
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-3 py-3 pr-2 hover:bg-[#f6f7fb] focus-visible:outline-offset-[-2px]"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[13px] leading-5 text-[#656b82]">
+                    {s.publisher}{s.date && <span className="tabular-nums"> · {s.date}</span>}
+                  </span>
+                  <span className="mt-0.5 block font-medium text-[#191d34]">{s.title}</span>
+                </span>
+                <ExternalLink className="size-4 shrink-0 text-[#5947db]" aria-hidden />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="py-4 text-center">일치하는 원문이 없습니다. 검색어나 발행처를 바꿔 보세요.</p>
+      )}
+    </details>
   );
-};
+}
+
+export function MethodologyView({ stats, sources }: { stats: Summary; sources: Source[] }) {
+  const primary = sources.filter(isDirectSource);
+  return (
+    <article className="mx-auto max-w-4xl divide-y divide-[#e3e6ef] break-keep rounded-2xl border border-[#e3e6ef] bg-white px-4 text-[15px] leading-7 text-[#444b63] [overflow-wrap:anywhere] sm:px-8 [&>section]:py-6 [&_h3]:mb-3 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:tracking-tight [&_h3]:text-[#191d34]">
+      <header className="py-6">
+        <h2 className="text-xl font-bold tracking-tight text-[#191d34] sm:text-2xl">어떤 관계를 어떻게 세었나요?</h2>
+        <p className="mt-2 text-sm tabular-nums text-[#656b82]">자료 기준 2026-10-25 · 일부 항목 수정 {UPDATED}</p>
+        <p className="mt-4">기업인과 정·관계 인물의 가족 관계를 모은 탐색용 자료입니다. 관계가 표시되지 않는 경우에도 실제 관계가 없다고 단정할 수 없습니다.</p>
+      </header>
+      <section>
+        <h3>원문 확인 범위</h3>
+        <p>가문 간 혼인 <strong className="text-[#191d34]">{stats.marriages}건</strong> 중 <strong className="text-[#5947db]">{stats.withSources}건</strong>에 기사나 기관 자료를 연결했습니다. 지도와 경로·순위에서 ‘출처 2곳 이상’을 선택하면 발행처가 서로 다른 원문이 있는 기록 <strong className="text-[#5947db]">{stats.withTwoSources}건</strong>만 볼 수 있습니다.</p>
+        <p className="mt-3 border-l-2 border-[#5947db]/40 pl-3 text-sm leading-6 text-[#555c74]">여러 매체가 같은 자료를 인용할 수 있습니다. 원문이 혼인 사실을 다루더라도 연도, 직함, 현재 혼인 상태 등은 별도의 확인이 필요합니다. 나무위키와 각주는 참고 자료로만 표시합니다.</p>
+        <SourceDirectory primary={primary} />
+      </section>
+      <section>
+        <h3>가문·인물·혼인 집계</h3>
+        <dl className="space-y-4">
+          <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#191d34]">인물 기록</dt>
+            <dd>가문 {stats.families}개 중 {stats.withPeople}개에 인물 기록이 있습니다. 이름 대신 출생 순서 등이 들어간 11건은 인물 목록과 집계에서 보류했습니다. 인물은 등록된 식별자로 세며 같은 사람이 서로 다른 가계에 중복 수록될 수 있습니다.</dd>
+          </div>
+          <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#191d34]">가문의 범위</dt>
+            <dd>해체된 기업과 같은 창업주의 가문은 하나로 묶었습니다. 분가한 가문은 별도 항목으로 둘 수 있습니다. 하나의 가문에 여러 기업집단이 속할 수 있습니다.</dd>
+          </div>
+          <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#191d34]">혼인 건수</dt>
+            <dd>서로 다른 가문의 두 사람이 맺은 혼인 하나를 1건으로 셉니다. 같은 두 가문에 여러 부부가 있으면 혼인 건수에는 각각, 중심성의 직접 이웃 수에는 한 번만 반영합니다.</dd>
+          </div>
+          <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#191d34]">과거 혼인</dt>
+            <dd>이혼이나 사별 등으로 종료된 기록이 있는 혼인은 {stats.past}건입니다. 종료 기록이 없는 나머지 {stats.marriages - stats.past}건은 현재 혼인 유지 여부가 별도로 확인되지 않았을 수 있습니다.</dd>
+          </div>
+          <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#191d34]">지도와 경로</dt>
+            <dd>지도는 혼인만 보여 줍니다. 경로와 순위 분석에서는 별도로 근거를 확인한 가문 간 혈연 {stats.blood}건을 추가할 수 있습니다. 계열분리, 사업 제휴만으로는 가족 관계를 추정하지 않습니다.</dd>
+          </div>
+        </dl>
+      </section>
+      <section>
+        <h3>기업집단과 자산</h3>
+        <p>순위와 공정자산은 <a className="text-[#5947db] underline underline-offset-4" href={FTC_URL} target="_blank" rel="noreferrer">공정거래위원회 2026년 공시대상기업집단 지정 결과</a>의 5월 지정 기준을 따릅니다. 단위는 조 원이며, 기업집단을 일대일로 대응하기 어려운 항목은 금액과 순위를 생략했습니다. 혼인이나 혈연 관계만으로 특정 거래의 동기나 특혜를 판단할 수 없습니다.</p>
+      </section>
+      <section>
+        <h3>주요 수정 이력 · {UPDATED}</h3>
+        <p>대우와 차병원의 중복 항목을 통합하고 박태준 일가와 김태동 일가를 각각 별도 가문으로 분류했습니다. 중복 혼인은 1건으로 합치고 보도와 상충하는 혼인 1건은 집계에서 제외했습니다. 배우자와 부모를 잘못 연결한 기록을 수정했습니다.</p>
+      </section>
+      <section>
+        <h3>정정 요청</h3>
+        <p><a className="text-[#5947db] underline underline-offset-4" href="https://databrew.co.kr/contact/">데이터브루 문의 안내</a>를 통해 화면 링크, 수정할 표현과 공개된 근거를 알려 주세요. GitHub 문의는 공개되므로 연락처나 비공개 자료를 올리지 마세요.</p>
+      </section>
+    </article>
+  );
+}

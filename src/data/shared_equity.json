@@ -2,20 +2,20 @@
   {
     "id": "EQ_HANWHA_OURHOME_ACQUISITION",
     "source_group_id": "GRP_HANWHA",
-    "target_group_id": "GRP_LG",
+    "target_group_id": "GRP_OURHOME",
     "source_group_name": "한화그룹 (한화호텔앤드리조트)",
-    "target_group_name": "아워홈 (범LG가 오너 지분)",
+    "target_group_name": "아워홈",
     "type": "EQUITY_STAKE",
     "type_label": "경영권 지분 인수 (M&A 계열편입)",
     "joint_entity_name": "아워홈 (우리집에프앤비)",
     "equity_ratio": "한화호텔앤드리조트 58.62% : 기타 41.38%",
     "investment_amount": "인수대금 약 8,695억원",
-    "established_year": 2024,
+    "established_year": 2025,
     "status": "ACTIVE",
     "purpose": "단체급식 2위 아워홈 경영권 인수를 통한 한화 푸드테크·F&B 사업 수직계열화",
     "key_assets": "전국 850여개 사업장 단체급식망, 안산·음성 메가 물류센터",
-    "dart_url": "https://dart.fss.or.kr",
-    "description": "한화그룹(한화호텔앤드리조트, 김동선 부사장 주도)이 장남 구본성 전 부회장과 장녀 구미현 회장의 지분 58.62%를 8,695억원에 전격 인수하여 한화 계열사로 편입한 재계의 메가 M&A 빅딜입니다."
+    "dart_url": "https://www.hanwha.co.kr/newsroom/media_center/news/news_view.do?seq=14148",
+    "description": "한화호텔앤드리조트는 2025년 아워홈 지분 58.62%를 8,695억 원에 인수했다."
   },
   {
     "id": "EQ_GS_SK_BORYEONG",
@@ -73,7 +73,7 @@
   },
   {
     "id": "EQ_KOREAZINC_HYUNDAI",
-    "source_group_id": "GRP_YOUNGFUNG",
+    "source_group_id": "GRP_YOUNGPOONG",
     "target_group_id": "GRP_HYUNDAI_MOTOR",
     "source_group_name": "영풍·고려아연 (고려아연)",
     "target_group_name": "현대자동차그룹 (HMG글로벌)",
@@ -91,7 +91,7 @@
   },
   {
     "id": "EQ_KOREAZINC_HANWHA",
-    "source_group_id": "GRP_YOUNGFUNG",
+    "source_group_id": "GRP_YOUNGPOONG",
     "target_group_id": "GRP_HANWHA",
     "source_group_name": "영풍·고려아연 (고려아연)",
     "target_group_name": "한화그룹 (한화에너지·한화임팩트)",
@@ -109,7 +109,7 @@
   },
   {
     "id": "EQ_KOREAZINC_LG",
-    "source_group_id": "GRP_YOUNGFUNG",
+    "source_group_id": "GRP_YOUNGPOONG",
     "target_group_id": "GRP_LG",
     "source_group_name": "영풍·고려아연 (고려아연)",
     "target_group_name": "LG그룹 (LG화학)",

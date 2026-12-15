@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { Search, Share2, ShieldCheck, Calendar, BookOpen, Layers } from "lucide-react";
-import { Family, Person, CorporateGroup } from "../types";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Building2, Check, CornerDownLeft, Menu, Search, Share2, UserRound, UsersRound, X } from "lucide-react";
+import type { Family, Person, CorporateGroup } from "../types";
 
 interface NavbarProps {
   activeTab: string;
@@ -9,191 +9,147 @@ interface NavbarProps {
   persons: Person[];
   corporateGroups: CorporateGroup[];
   onSelectItem: (type: "family" | "person" | "group", id: string) => void;
-  lastUpdated: string;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
-  activeTab,
-  setActiveTab,
-  families,
-  persons,
-  corporateGroups,
-  onSelectItem,
-  lastUpdated
-}) => {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [isOpenSearch, setIsOpenSearch] = useState(false);
-  const [copied, setCopied] = useState(false);
+const pages = [
+  ["network", "연결망"], ["corporate-match", "기업별 혼맥"], ["chaebol-spinoff", "분화 계보"],
+  ["network-analysis", "경로·순위"], ["genealogy", "가계도"], ["methodology", "출처·방법론"],
+];
 
-  const filteredFamilies = searchTerm.trim()
-    ? families.filter(f => f.name.includes(searchTerm) || f.founder.includes(searchTerm)).slice(0, 4)
-    : [];
-  const filteredPersons = searchTerm.trim()
-    ? persons.filter(p => p.name.includes(searchTerm) || p.company.includes(searchTerm)).slice(0, 5)
-    : [];
-  const filteredGroups = searchTerm.trim()
-    ? corporateGroups.filter(g => g.name.includes(searchTerm)).slice(0, 4)
-    : [];
+const kind = {
+  family: { Icon: UsersRound, name: "가문" }, person: { Icon: UserRound, name: "인물" },
+  group: { Icon: Building2, name: "기업" },
+};
+type Hit = { id: string; type: keyof typeof kind; title: string; description: string; score: number };
+const clean = (v: string = "") => v.toLowerCase().replace(/[\s·]/g, "");
 
-  const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+function lookup(q: string, { families, persons, corporateGroups }: NavbarProps): Hit[] {
+  const term = clean(q);
+  if (!term) return [];
+  const results: Hit[] = [];
+  function add(type: Hit["type"], id: string, title: string, description: string, other: string[]) {
+    const value = clean(title);
+    const score = value === term ? 0 : value.startsWith(term) ? 1 : value.includes(term) ? 2 :
+      other.some(item => clean(item).includes(term)) ? 3 : -1;
+    if (score >= 0) results.push({id, type, title, description, score});
+  }
+  families.forEach(f => add("family", f.id, f.name, f.founder, [f.founder, ...f.key_figures]));
+  corporateGroups.forEach(g => add("group", g.id, g.name, g.industry || g.leader || "", g.key_companies));
+  persons.forEach(p => add("person", p.id, p.name, [families.find(f => f.id === p.family_id)?.name, p.role].filter(Boolean).join(" · "), [p.company]));
+  return results.sort((a,b) => a.score - b.score).slice(0, 14);
+}
+
+export function Navbar(props: NavbarProps) {
+  const { activeTab, setActiveTab, onSelectItem } = props;
+  const [term, changeTerm] = useState("");
+  const [mode, setMode] = useState<"menu" | "search" | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [message, setMessage] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const results = lookup(term, props);
+  const expanded = mode === "search" && Boolean(term.trim());
+
+  function close() { setMode(null); changeTerm(""); setCursor(0); }
+  function openSearch() {
+    setMode("search");
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  function choose(hit: Hit) {
+    close();
+    input.current?.blur();
+    onSelectItem(hit.type, hit.id);
+  }
+  useEffect(() => {
+    const onPress = (e: KeyboardEvent) => {
+      const editing = e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"));
+      if (e.key === "/" && !editing && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault(); openSearch();
+      }
+      if (e.key === "Escape" && mode) { e.preventDefault(); close(); input.current?.blur(); }
+    };
+    const away = (e: Event) => { if (!header.current?.contains(e.target as Node)) setMode(null); };
+    document.addEventListener("keydown", onPress);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("focusin", away);
+    return () => {
+      document.removeEventListener("keydown", onPress);
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("focusin", away);
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    if (expanded) list.current?.children[cursor]?.scrollIntoView({block:"nearest"});
+  }, [cursor, expanded]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(""), 2500);
+    return () => clearTimeout(timer);
+  }, [message]);
+  const share = async () => {
+    close();
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setMessage(window.location.protocol === "file:" ? "이 기기의 파일 주소를 복사했습니다" : "현재 화면 링크를 복사했습니다");
+    } catch { setMessage("주소창에서 링크를 복사하세요"); }
   };
 
-  const navItems = [
-    { id: "network", label: "1. 재벌가 혼맥 지도" },
-    { id: "corporate-match", label: "2. 기업별 혼맥 매칭" },
-    { id: "chaebol-spinoff", label: "3. 기업의 분화 계보" },
-    { id: "network-analysis", label: "4. 다각도 네트워크 분석" },
-    { id: "genealogy", label: "가문별 상세 가계도" },
-    { id: "methodology", label: "검증·방법론" },
-  ];
-
-  return (
-    <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-50 shadow-md">
-      {/* Top Banner */}
-      <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="bg-amber-500 text-slate-950 text-xs font-black px-2 py-0.5 rounded tracking-wider uppercase">
-              Data Journalism
-            </span>
-            <span className="flex items-center gap-1 text-xs text-emerald-400 font-medium bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-700/50">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              100% 검증 데이터 (DART·공정위)
-            </span>
-            <span className="flex items-center gap-1 text-xs text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded">
-              <Calendar className="w-3 h-3" />
-              기준일: {lastUpdated}
-            </span>
-          </div>
-          <h1 className="text-xl md:text-2xl font-black tracking-tight text-white mt-1 flex items-center gap-2">
-            <span>혼맥의 지도</span>
-            <span className="text-slate-400 font-normal text-sm md:text-base hidden sm:inline">
-              — 대한민국 기업 가문 연결망
-            </span>
-          </h1>
-        </div>
-
-        {/* Global Search & Share */}
-        <div className="flex items-center gap-2 w-full md:w-auto relative">
-          <div className="relative flex-1 md:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="인물, 가문, 기업 검색 (예: 이재용, 범현대가, 삼표)..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setIsOpenSearch(true);
-              }}
-              onFocus={() => setIsOpenSearch(true)}
-              className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-800 text-white rounded-lg border border-slate-700 focus:outline-none focus:border-amber-400 placeholder-slate-400"
-            />
-
-            {/* Autocomplete Dropdown */}
-            {isOpenSearch && searchTerm.trim() && (
-              <div 
-                className="absolute left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl z-50 max-h-80 overflow-y-auto text-xs"
-                onMouseLeave={() => setIsOpenSearch(false)}
-              >
-                {filteredFamilies.length === 0 && filteredPersons.length === 0 && filteredGroups.length === 0 && (
-                  <div className="p-3 text-slate-400 text-center">검색 결과가 없습니다.</div>
-                )}
-
-                {filteredFamilies.length > 0 && (
-                  <div className="p-2 border-b border-slate-800">
-                    <div className="text-[10px] font-bold text-amber-400 px-2 py-1">기업 가문</div>
-                    {filteredFamilies.map((f) => (
-                      <button
-                        key={f.id}
-                        onClick={() => {
-                          onSelectItem("family", f.id);
-                          setIsOpenSearch(false);
-                          setSearchTerm("");
-                        }}
-                        className="w-full text-left px-2 py-1.5 hover:bg-slate-800 rounded flex items-center justify-between text-slate-200"
-                      >
-                        <span className="font-semibold">{f.name}</span>
-                        <span className="text-[10px] text-slate-400">창업주: {f.founder}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {filteredPersons.length > 0 && (
-                  <div className="p-2 border-b border-slate-800">
-                    <div className="text-[10px] font-bold text-sky-400 px-2 py-1">주요 인물</div>
-                    {filteredPersons.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          onSelectItem("person", p.id);
-                          setIsOpenSearch(false);
-                          setSearchTerm("");
-                        }}
-                        className="w-full text-left px-2 py-1.5 hover:bg-slate-800 rounded flex items-center justify-between text-slate-200"
-                      >
-                        <span className="font-semibold">{p.name} ({p.gen}세대)</span>
-                        <span className="text-[10px] text-slate-400">{p.role}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {filteredGroups.length > 0 && (
-                  <div className="p-2">
-                    <div className="text-[10px] font-bold text-emerald-400 px-2 py-1">기업집단</div>
-                    {filteredGroups.map((g) => (
-                      <button
-                        key={g.id}
-                        onClick={() => {
-                          onSelectItem("group", g.id);
-                          setIsOpenSearch(false);
-                          setSearchTerm("");
-                        }}
-                        className="w-full text-left px-2 py-1.5 hover:bg-slate-800 rounded flex items-center justify-between text-slate-200"
-                      >
-                        <span className="font-semibold">{g.name}</span>
-                        <span className="text-[10px] text-slate-400">자산: {g.assets_trillion}조원</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <button
-            onClick={handleShare}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 rounded-lg border border-slate-700 transition"
-            title="현재 화면 링크 복사"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{copied ? "복사완료!" : "공유"}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <nav className="bg-slate-950/80 border-t border-slate-800/80 px-4 overflow-x-auto scrollbar-none">
-        <div className="max-w-7xl mx-auto flex items-center gap-1 py-1">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
-                activeTab === item.id
-                  ? "bg-amber-500 text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:text-white hover:bg-slate-800"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+  return <header ref={header} className="masthead">
+    <div className="page-width mast-content">
+      <a className="brand" href="?" aria-label="혼맥의 지도 처음으로">
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M7 23 14 8l13 7-6 13L7 23Zm7-15 7 20M7 23l20-8" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round"/>
+          <g fill="currentColor"><circle cx="14" cy="8" r="5"/><circle cx="27" cy="15" r="5.6"/><circle cx="7" cy="23" r="5.6"/><circle cx="21" cy="28" r="4.5"/></g>
+        </svg>혼맥의 지도
+      </a>
+      <nav aria-label="주 메뉴" id="main-menu" className={mode === "menu" ? "is-open" : ""}>
+        {pages.map(([id,label]) => <button key={id} aria-current={activeTab === id ? "page" : undefined}
+          onClick={() => { close(); if (id !== activeTab) setActiveTab(id); }}>{label}</button>)}
       </nav>
-    </header>
-  );
-};
+      <div className="mast-tools">
+        <button className="icon-action compact-only" aria-label="검색 열기" onClick={openSearch}><Search/></button>
+        <div className={"quick-search" + (mode === "search" ? " is-open" : "")}>
+          <Search size={17} aria-hidden="true"/>
+          <input ref={input} role="combobox" aria-label="인물, 가문, 기업 검색" autoComplete="off"
+            aria-autocomplete="list" aria-expanded={expanded} aria-controls="quick-results"
+            aria-activedescendant={expanded && results[cursor] ? "hit-" + cursor : undefined}
+            placeholder="가문, 인물, 기업 검색" value={term}
+            onChange={e => {changeTerm(e.target.value);setCursor(0);setMode("search");}}
+            onFocus={() => setMode("search")} onClick={() => setMode("search")}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Tab") { setMode(null); return; }
+              if (!results.length) return;
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor(i => (i + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+              }
+              if (e.key === "Enter" && results[cursor]) { e.preventDefault(); choose(results[cursor]); }
+            }}/>
+          {mode === "search" || term ? <button className="icon-action" aria-label="검색 닫기" onClick={() => {close();input.current?.blur();}}><X/></button> : <kbd>/</kbd>}
+          {expanded && <div className="search-results" role="listbox" id="quick-results" aria-label="통합 검색 결과" ref={list}>
+            {!results.length && <p role="status">검색 결과가 없습니다. 이름을 확인해 주세요.</p>}
+            {results.map((hit,i) => {
+              const {Icon,name} = kind[hit.type];
+              return <button type="button" id={"hit-"+i} key={hit.type+hit.id} role="option" tabIndex={-1}
+                aria-selected={i===cursor} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(hit)}>
+                <Icon size={17}/><span><b>{hit.title}</b> <small>{name}</small><em>{hit.description}</em></span>
+                {i===cursor ? <CornerDownLeft size={16}/> : <ArrowUpRight size={15}/>}
+              </button>;
+            })}
+          </div>}
+        </div>
+        <button className="share-link" onClick={share} aria-label="현재 화면 링크 복사" title="현재 화면 링크 복사">
+          {message.includes("복사했") ? <Check/> : <Share2/>}<span>공유</span>
+        </button>
+        <span role="status" className="share-result">{message}</span>
+        <button className="icon-action compact-only" aria-expanded={mode === "menu"} aria-controls="main-menu"
+          aria-label={mode === "menu" ? "메뉴 닫기" : "메뉴 열기"} onClick={() => setMode(mode === "menu" ? null : "menu")}>
+          {mode === "menu" ? <X/> : <Menu/>}
+        </button>
+      </div>
+    </div>
+  </header>;
+}

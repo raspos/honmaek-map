@@ -1,199 +1,105 @@
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navbar } from "./components/Navbar";
-import { KPICards } from "./components/KPICards";
+
 import { NetworkView } from "./components/NetworkView";
 import { CorporateMatcher } from "./components/CorporateMatcher";
 import { PanChaebolLineageView } from "./components/PanChaebolLineageView";
 import { MultiAngleNetworkView } from "./components/MultiAngleNetworkView";
 import { GenealogyTree } from "./components/GenealogyTree";
 import { MethodologyView } from "./components/MethodologyView";
+import { summarize, UPDATED } from "./relations";
+import { readRoute, pageUrl, currentPage, savePage, type Selection } from "./navigation";
 
 import familiesData from "./data/families.json";
 import personsData from "./data/persons.json";
 import corporateGroupsData from "./data/corporate_groups.json";
 import relationsData from "./data/relations.json";
 import sourcesData from "./data/sources.json";
-import kpisData from "./data/kpis_and_metrics.json";
-import shortestPathsData from "./data/shortest_paths.json";
+import type { Family, Person, CorporateGroup, Relation, Source } from "./types";
 
-import { Family, Person, CorporateGroup, Relation, Source, KPIsAndMetrics } from "./types";
+const families = familiesData as Family[];
+const persons = personsData as Person[];
+const corporateGroups = corporateGroupsData as CorporateGroup[];
+const relations = relationsData as Relation[];
+const sources = sourcesData as Source[];
+const catalog = { families, persons, corporateGroups };
+const content = { ...catalog, relations, sources };
+const stats = summarize(families, persons, relations, sources);
+const getRoute = () => readRoute(currentPage().search, catalog);
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<string>("network");
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string>("FAM_HYUNDAI");
-  const [selectedItem, setSelectedItem] = useState<{
-    type: "family" | "person" | "group";
-    id: string;
-  } | null>(null);
+  const [route, setRoute] = useState(getRoute);
+  const [visit, refreshMap] = useState(0);
+  const { tab, family, person, group } = route;
 
-  const families = familiesData as Family[];
-  const persons = personsData as Person[];
-  const corporateGroups = corporateGroupsData as CorporateGroup[];
-  const relations = relationsData as Relation[];
-  const sources = sourcesData as Source[];
-  const kpis = {
-    ...(kpisData as KPIsAndMetrics),
-    persons_total_count: persons.length,
-    families_total_count: families.length,
-    families_verified_count: families.length,
-  };
+  useEffect(() => {
+    const restore = () => {setRoute(getRoute());refreshMap(i => i + 1);};
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
 
-  const handleSelectItem = (type: "family" | "person" | "group", id: string) => {
-    setSelectedItem({ type, id });
-    if (type === "family") {
-      setSelectedFamilyId(id);
-      setActiveTab("genealogy");
-    } else if (type === "person") {
-      const person = persons.find((p) => p.id === id);
-      if (person) {
-        setSelectedFamilyId(person.family_id);
-        setActiveTab("genealogy");
-      }
-    } else if (type === "group") {
-      setActiveTab("chaebol-spinoff");
+  const go = (next: string, selection: Selection = {}) => {
+    const url = pageUrl(currentPage().href, next, selection);
+    if (url.href !== window.location.href) {
+      savePage(url, false);
+      setRoute(getRoute());
     }
+    window.scrollTo(0, 0);
+  };
+  const openFamily = (id: string) => go("genealogy", { family: id });
+  const select = (type: "family" | "person" | "group", id: string) => {
+    if (type === "group") go("corporate-match", { group: id });
+    else if (type === "person") go("genealogy", { person: id });
+    else if (tab === "network") { go("network", {family:id}); refreshMap(i => i + 1); }
+    else openFamily(id);
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 flex flex-col font-sans">
-      {/* Top Sticky Navbar */}
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        families={families}
-        persons={persons}
-        corporateGroups={corporateGroups}
-        onSelectItem={handleSelectItem}
-        lastUpdated={kpis.last_updated}
-      />
+    <div className="app-shell">
+      <Navbar {...catalog} activeTab={tab}
+        setActiveTab={next => { if (next !== tab) go(next); }}
+        onSelectItem={select} />
+      <main id="main" className="page-width content-frame">
+        {tab === "network" && <>
+          <NetworkView key={family ? family+"-"+visit : "overview-"+visit} {...content} stats={stats} selectedFamily={family}
+            openFamily={openFamily} />
+          <section className="under-map">
+            <h2 className="font-bold">경로 탐색</h2>
 
-      {/* Main Container */}
-      <main className="max-w-7xl w-full mx-auto px-4 py-4 flex-1 space-y-4">
-        {/* Dynamic Real-Data KPI Cards */}
-        <KPICards kpis={kpis} />
-
-        {/* 1번 기능: 재벌가 혼맥 지도 (NetworkView) */}
-        {activeTab === "network" && (
-          <section>
-            <div className="mb-2">
-              <span className="text-[11px] font-black text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded uppercase tracking-wide">
-                1번 핵심 기능 · 재벌가 혼맥 지도
-              </span>
-              <h2 className="text-lg font-black text-slate-900 mt-1">
-                대한민국 주요 기업 가문 전체 혼맥 연결망 지도
-              </h2>
+            <div className="explore-links">
+              <a href="?tab=network-analysis&from=FAM_HYUNDAI&to=FAM_DAEWOO&blood=0">현대와 대우를 잇는 혼인</a>
+              <a href="?tab=network-analysis&from=FAM_SAMSUNG&to=FAM_CJ&blood=1">삼성과 CJ의 혈연</a>
+              <button onClick={() => go("methodology")}>출처와 집계 기준</button>
             </div>
-            <NetworkView
-              families={families}
-              persons={persons}
-              corporateGroups={corporateGroups}
-              relations={relations}
-              sources={sources}
-              selectedItem={selectedItem}
-              onSelectItem={handleSelectItem}
-            />
           </section>
+        </>}
+        {tab === "corporate-match" && (
+          <CorporateMatcher key={group} {...content} selectedGroupId={group || "GRP_SAMSUNG"}
+            onGroupChange={id => go("corporate-match", { group: id })}
+            onNavigateToFamily={openFamily}
+            onNavigateToSpinoff={id => go("chaebol-spinoff", { family: id })}
+            onNavigateToNetwork={id => go("network", { family: id })} />
         )}
-
-        {/* 2번 기능: 기업별 혼맥 매칭 (CorporateMatcher) */}
-        {activeTab === "corporate-match" && (
-          <section>
-            <CorporateMatcher
-              corporateGroups={corporateGroups}
-              families={families}
-              persons={persons}
-              relations={relations}
-              onNavigateToFamily={(fid) => {
-                setSelectedFamilyId(fid);
-                setActiveTab("genealogy");
-              }}
-              onNavigateToSpinoff={(fid) => {
-                setSelectedFamilyId(fid);
-                setActiveTab("chaebol-spinoff");
-              }}
-              onNavigateToNetwork={(fid) => {
-                setSelectedFamilyId(fid);
-                setActiveTab("network");
-              }}
-            />
-          </section>
+        {tab === "chaebol-spinoff" && (
+          <PanChaebolLineageView corporateGroups={corporateGroups} sources={sources} relations={relations}
+            selectedFamilyId={family || "FAM_HYUNDAI"}
+            onFamilyChange={id => go("chaebol-spinoff", { family: id })}
+            onSelectFamily={openFamily} />
         )}
-
-        {/* 3번 기능: 기업의 분화 계보 (PanChaebolLineageView) */}
-        {activeTab === "chaebol-spinoff" && (
-          <section>
-            <PanChaebolLineageView
-              onSelectFamily={(fid) => {
-                setSelectedFamilyId(fid);
-                setActiveTab("genealogy");
-              }}
-            />
-          </section>
+        {tab === "network-analysis" && <MultiAngleNetworkView {...content} />}
+        {tab === "genealogy" && (
+          <GenealogyTree {...content} key={person ?? family} selectedPersonId={person}
+            selectedFamilyId={family || "FAM_HYUNDAI"} onSelectFamily={openFamily} />
         )}
-
-        {/* 4번 기능: 다각도 네트워크 분석 (MultiAngleNetworkView) */}
-        {activeTab === "network-analysis" && (
-          <section>
-            <MultiAngleNetworkView
-              families={families}
-              persons={persons}
-              relations={relations}
-              corporateGroups={corporateGroups}
-              sources={sources}
-              kpis={kpis}
-              shortestPaths={shortestPathsData as any}
-            />
-          </section>
-        )}
-
-        {/* 가문별 상세 가계도 */}
-        {activeTab === "genealogy" && (
-          <section>
-            <GenealogyTree
-              families={families}
-              persons={persons}
-              corporateGroups={corporateGroups}
-              relations={relations}
-              sources={sources}
-              selectedFamilyId={selectedFamilyId}
-              onSelectFamily={setSelectedFamilyId}
-            />
-          </section>
-        )}
-
-        {/* 검증 및 방법론 */}
-        {activeTab === "methodology" && (
-          <section>
-            <MethodologyView sources={sources} />
-          </section>
-        )}
+        {tab === "methodology" && <MethodologyView sources={sources} stats={stats} />}
       </main>
-
-      {/* Editorial Footer */}
-      <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-8 px-4 text-xs mt-10">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <div className="text-white font-black text-sm tracking-tight">
-              「혼맥의 지도 — 한국 기업 가문 연결망」
-            </div>
-            <div className="text-slate-500 mt-1">
-              데이터저널리즘 인터랙티브 아카이브 · 기준일: {kpis.last_updated}
-            </div>
-            <div className="text-[11px] text-slate-600 mt-0.5">
-              공정거래위원회 공시대상기업집단 및 금융감독원 전자공시시스템(DART) 기반 검증
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 text-slate-400 text-[11px]">
-            <button onClick={() => setActiveTab("methodology")} className="hover:text-amber-400 transition">
-              방법론 & 윤리원칙
-            </button>
-            <span>•</span>
-            <button onClick={() => setActiveTab("methodology")} className="hover:text-amber-400 transition">
-              관계 정정 요청
-            </button>
-            <span>•</span>
-            <span className="text-emerald-400 font-medium">Zero-LLM Runtime Architecture (API 비용 0원)</span>
+      <footer className="end-notes">
+        <div className="page-width flex flex-wrap justify-between gap-4">
+          <span>혼맥의 지도 · 마지막 수정 {UPDATED}</span>
+          <div className="flex gap-4">
+            <button onClick={() => go("methodology")} className="hover:underline">출처와 집계 기준</button>
+            <a href="https://databrew.co.kr/contact/" className="hover:underline">정정 문의</a>
+            <a href="https://databrew.co.kr/privacy/" className="hover:underline">개인정보 처리방침</a>
           </div>
         </div>
       </footer>

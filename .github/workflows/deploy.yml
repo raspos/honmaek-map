@@ -27,10 +27,13 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm ci
+
+      - name: Check data and search results
+        run: npm test
 
       - name: Build
         run: npm run build
